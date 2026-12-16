@@ -1,6 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import MenuBrowser from "@/components/MenuBrowser";
-import type { WeekdayName } from "@/lib/cutoff";
+import { Icon } from "@/components/Icon";
+import {
+  CLOSURE_NOTICE,
+  getDateWindow,
+  isClosureUpcoming,
+  type WeekdayName,
+} from "@/lib/cutoff";
 
 const WEEKDAY_NAMES: readonly WeekdayName[] = [
   "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
@@ -51,6 +57,9 @@ export default async function OrderPage({
     prisma.cutoffConfig.findUniqueOrThrow({ where: { id: "default" } }),
   ]);
 
+  const [today] = getDateWindow(cutoffConfig.timezone, 1);
+  const showClosureNotice = isClosureUpcoming(today);
+
   return (
     <>
       <header className="border-b border-card-border px-6 py-10 text-center sm:py-14">
@@ -61,6 +70,15 @@ export default async function OrderPage({
           Pick a plan, choose your meals, and tell us when you&apos;d like
           them delivered.
         </p>
+        {showClosureNotice && (
+          <p
+            role="note"
+            className="mx-auto mt-6 flex max-w-xl items-start gap-2 rounded-xl border border-honey/60 bg-honey/15 px-4 py-3 text-left text-sm text-espresso"
+          >
+            <Icon name="event_busy" className="shrink-0 text-[20px] text-espresso/80" />
+            {CLOSURE_NOTICE}
+          </p>
+        )}
       </header>
 
       <MenuBrowser
