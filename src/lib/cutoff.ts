@@ -71,8 +71,22 @@ export function getNextEligibleDate(
 // within this rolling window, not an open-ended future date.
 export const ELIGIBLE_WINDOW_DAYS = 7;
 
+// Days with no deliveries (holidays). They are left out of the orderable
+// window, so they never appear on the order page and the order route rejects
+// them. Hard-coded for now: changing them needs a deploy.
+export const CLOSED_DATES: readonly string[] = ["2026-12-24", "2026-12-25"];
+
+// Shown on the order page until the last closed date has passed.
+export const CLOSURE_NOTICE =
+  "We're closed on 24 and 25 December for Christmas. Deliveries start again on Saturday 26 December.";
+
+/** Whether the closure notice should still show on `today` ("YYYY-MM-DD"). */
+export function isClosureUpcoming(today: string): boolean {
+  return CLOSED_DATES.some((date) => date >= today);
+}
+
 /** The rolling window of orderable "YYYY-MM-DD" dates, starting from the
- * next eligible date. */
+ * next eligible date, minus any closed dates. */
 export function getEligibleWindow(
   config: CutoffConfigLike,
   now: Date = new Date(),
@@ -83,7 +97,8 @@ export function getEligibleWindow(
   const dates: string[] = [];
   for (let i = 0; i < windowDays; i++) {
     const d = addDays(year, month, day, i);
-    dates.push(formatDateISO(d.year, d.month, d.day));
+    const date = formatDateISO(d.year, d.month, d.day);
+    if (!CLOSED_DATES.includes(date)) dates.push(date);
   }
   return dates;
 }
