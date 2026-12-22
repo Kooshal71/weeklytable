@@ -52,11 +52,11 @@ export async function POST(req: NextRequest) {
   try {
     body = await req.json();
   } catch {
-    return badRequest("Invalid JSON body.");
+    return badRequest("Something went wrong sending your order. Please try again.");
   }
 
   if (typeof body !== "object" || body === null) {
-    return badRequest("Invalid request body.");
+    return badRequest("Something went wrong sending your order. Please try again.");
   }
 
   const {
@@ -74,63 +74,61 @@ export async function POST(req: NextRequest) {
   } = body as Record<string, unknown>;
 
   if (typeof planId !== "string" || planId.trim() === "") {
-    return badRequest("planId is required.");
+    return badRequest("Please choose a plan.");
   }
   const items = parseItems(rawItems);
   if (!items) {
-    return badRequest(
-      "items must be a non-empty array of { dishId, deliveryDate, deliveryTime }.",
-    );
+    return badRequest("Please choose at least one meal.");
   }
   if (!items.every((item) => DATE_RE.test(item.deliveryDate))) {
-    return badRequest("Each item's deliveryDate must be in YYYY-MM-DD format.");
+    return badRequest("One of your delivery dates wasn't recognised. Please refresh the page and try again.");
   }
   if (!items.every((item) => TIME_RE.test(item.deliveryTime))) {
-    return badRequest("Each item's deliveryTime must be in HH:MM (24h) format.");
+    return badRequest("One of your delivery times wasn't recognised. Please refresh the page and try again.");
   }
   if (typeof contactName !== "string" || contactName.trim() === "") {
-    return badRequest("contactName is required.");
+    return badRequest("Please enter your name.");
   }
   if (typeof contactPhone !== "string" || contactPhone.trim() === "") {
-    return badRequest("contactPhone is required.");
+    return badRequest("Please enter a phone number so our driver can reach you.");
   }
   if (typeof contactEmail !== "string" || !EMAIL_RE.test(contactEmail)) {
-    return badRequest("contactEmail must be a valid email address.");
+    return badRequest("Please check your email address, for example name@example.com.");
   }
   if (typeof addressLine1 !== "string" || addressLine1.trim() === "") {
-    return badRequest("addressLine1 is required.");
+    return badRequest("Please enter the first line of your address.");
   }
   let addressLine2: string | null = null;
   if (rawAddressLine2 !== undefined && rawAddressLine2 !== null) {
     if (typeof rawAddressLine2 !== "string") {
-      return badRequest("addressLine2 must be a string.");
+      return badRequest("Please check the second line of your address.");
     }
     const trimmed = rawAddressLine2.trim();
     addressLine2 = trimmed === "" ? null : trimmed;
   }
   if (typeof city !== "string" || city.trim() === "") {
-    return badRequest("city is required.");
+    return badRequest("Please enter your town or city.");
   }
   if (typeof rawPostcode !== "string" || !UK_POSTCODE_RE.test(rawPostcode.trim())) {
-    return badRequest("postcode must be a valid UK postcode.");
+    return badRequest("Please enter a full UK postcode, for example SS1 1AA.");
   }
   const postcode = rawPostcode.trim().toUpperCase();
   if (
     typeof rawPaymentMethod !== "string" ||
     !PAYMENT_METHODS.includes(rawPaymentMethod as PaymentMethodInput)
   ) {
-    return badRequest('paymentMethod must be "stripe" or "cash".');
+    return badRequest("Please choose card or cash payment.");
   }
   const paymentMethod = rawPaymentMethod as PaymentMethodInput;
 
   let notes: string | null = null;
   if (rawNotes !== undefined && rawNotes !== null) {
     if (typeof rawNotes !== "string") {
-      return badRequest("notes must be a string.");
+      return badRequest("Please check your notes.");
     }
     const trimmed = rawNotes.trim();
     if (trimmed.length > MAX_NOTES_LENGTH) {
-      return badRequest(`notes must be ${MAX_NOTES_LENGTH} characters or fewer.`);
+      return badRequest(`Please keep your notes under ${MAX_NOTES_LENGTH} characters.`);
     }
     notes = trimmed === "" ? null : trimmed;
   }

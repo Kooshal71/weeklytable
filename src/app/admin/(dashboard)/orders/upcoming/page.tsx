@@ -5,6 +5,7 @@ import { getDateWindow, getWeekday } from "@/lib/cutoff";
 import { formatTime12h } from "@/lib/deliveryTime";
 import { formatDeliveryAddress } from "@/lib/address";
 import PrintButton from "@/components/admin/PrintButton";
+import { toggleOrderItemFulfilled } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,16 @@ function formatShortDate(date: string) {
     { month: "short", timeZone: "UTC" },
   );
   return `${day} ${monthName} ${year}`;
+}
+
+// Opens the address in the phone's maps app (Google Maps link; iPhones
+// offer Apple Maps or Google Maps).
+function mapsHref(address: string) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+}
+
+function telHref(phone: string) {
+  return `tel:${phone.replace(/[^\d+]/g, "")}`;
 }
 
 function formatDayHeading(date: string) {
@@ -59,6 +70,7 @@ export default async function UpcomingOrdersPage() {
           paymentMethod: true,
           status: true,
           notes: true,
+          planPriceGbpSnapshot: true,
         },
       },
     },
@@ -70,6 +82,15 @@ export default async function UpcomingOrdersPage() {
     const existing = itemsByDate.get(key);
     if (existing) existing.push(item);
     else itemsByDate.set(key, [item]);
+  }
+
+  const canMarkDelivered = session.role === "owner" || session.role === "kitchen";
+
+  function paymentLabel(order: (typeof items)[number]["order"]) {
+    if (order.paymentMethod !== "cash") return "Card, paid";
+    return order.status === "pending_payment"
+      ? `Cash, collect (order total £${(order.planPriceGbpSnapshot / 100).toFixed(2)})`
+      : "Cash, paid";
   }
 
   function renderWeek(label: string, dates: string[]) {
@@ -114,7 +135,82 @@ export default async function UpcomingOrdersPage() {
                       .join(", ")}
                   </p>
 
-                  <table className="mt-3 w-full border-collapse text-sm">
+                  <ul className="mt-3 flex flex-col gap-3 sm:hidden print:hidden">
+                    {sortedByTime.map((item) => {
+                      const address = formatDeliveryAddress(item.order);
+                      const unpaidCash =
+                        item.order.paymentMethod === "cash" &&
+                        item.order.status === "pending_payment";
+                      return (
+                        <li
+                          key={item.id}
+                          className={`flex flex-col gap-2 rounded-lg border p-3 text-sm ${
+                            item.fulfilled
+                              ? "border-green-200 bg-green-50 text-neutral-600"
+                              : "border-neutral-200 bg-white"
+                          }`}
+                        >
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-base font-semibold text-neutral-900">
+                              {item.deliveryTime ? formatTime12h(item.deliveryTime) : "No time"}
+                            </span>
+                            {item.fulfilled && (
+                              <span className="font-medium text-green-700">✓ Delivered</span>
+                            )}
+                          </div>
+                          <p className="font-medium text-neutral-900">{item.dishNameSnapshot}</p>
+                          <p>{item.order.contactName}</p>
+                          <div className="flex flex-wrap gap-2">
+                            <a
+                              href={telHref(item.order.contactPhone)}
+                              className="flex min-h-11 items-center rounded-md border border-neutral-300 px-3 font-medium text-neutral-900"
+                            >
+                              Call {item.order.contactPhone}
+                            </a>
+                            <a
+                              href={mapsHref(address)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex min-h-11 items-center rounded-md border border-neutral-300 px-3 font-medium text-neutral-900"
+                            >
+                              Open in Maps
+                            </a>
+                          </div>
+                          <p className="text-neutral-700">{address}</p>
+                          <p className={unpaidCash ? "font-semibold text-amber-800" : "text-neutral-700"}>
+                            {paymentLabel(item.order)}
+                          </p>
+                          {item.order.notes && (
+                            <p className="rounded-md bg-amber-50 px-2 py-1 text-neutral-800">
+                              <span className="font-medium">Notes: </span>
+                              {item.order.notes}
+                            </p>
+                          )}
+                          {canMarkDelivered && (
+                            <form
+                              action={async () => {
+                                "use server";
+                                await toggleOrderItemFulfilled(item.id, !item.fulfilled);
+                              }}
+                            >
+                              <button
+                                type="submit"
+                                className={`min-h-11 w-full rounded-md px-3 font-semibold ${
+                                  item.fulfilled
+                                    ? "border border-neutral-300 text-neutral-700"
+                                    : "bg-neutral-900 text-white"
+                                }`}
+                              >
+                                {item.fulfilled ? "Undo delivered" : "Mark delivered"}
+                              </button>
+                            </form>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  <table className="mt-3 hidden w-full border-collapse text-sm sm:table print:table">
                     <thead>
                       <tr className="border-b border-neutral-200 text-left text-neutral-700">
                         <th className="py-1.5 pr-3">Time</th>
@@ -145,15 +241,15 @@ export default async function UpcomingOrdersPage() {
                             {item.order.contactName}
                           </td>
                           <td className="py-1.5 pr-3 whitespace-nowrap">
-                            {item.order.contactPhone}
+                            <a href={telHref(item.order.contactPhone)} className="underline print:no-underline">
+                              {item.order.contactPhone}
+                            </a>
                           </td>
                           <td className="py-1.5 pr-3">
                             {formatDeliveryAddress(item.order)}
                           </td>
-                          <td className="py-1.5 pr-3 whitespace-nowrap">
-                            {item.order.paymentMethod === "cash"
-                              ? "Cash"
-                              : "Card"}
+                          <td className="py-1.5 pr-3">
+                            {paymentLabel(item.order)}
                           </td>
                           <td className="py-1.5 pr-3">
                             {item.order.notes ?? ""}
@@ -176,7 +272,7 @@ export default async function UpcomingOrdersPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between print:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div>
           <h1 className="text-2xl font-semibold">Upcoming deliveries</h1>
           {session.role !== "delivery" && (

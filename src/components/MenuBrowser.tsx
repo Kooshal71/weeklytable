@@ -15,6 +15,8 @@ import {
   type DeliveryWindowConfigLike,
 } from "@/lib/deliveryTime";
 import { CATEGORY_LABELS, DIETARY_TAG_LABELS } from "@/lib/dishOptions";
+import { UK_POSTCODE_RE } from "@/lib/address";
+import { ORDER_DRAFT_KEY, clearOrderDraft } from "@/lib/orderDraft";
 import type { Category, DietaryTag } from "@/generated/prisma/enums";
 import { Icon } from "@/components/Icon";
 import { track } from "@/lib/analytics";
@@ -82,12 +84,69 @@ function StepBadge({ number, done }: { number: number; done: boolean }) {
   );
 }
 
+// The order in progress is kept in sessionStorage so it survives the trip
+// to Stripe and back (Cancel or the Back button), and phones switching apps
+// mid-order. Cleared once an order is placed (see ConfirmationView).
+
+type OrderDraft = {
+  planId?: string | null;
+  meals?: SelectedMeal[];
+  contactName?: string;
+  contactPhone?: string;
+  contactEmail?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  postcode?: string;
+  notes?: string;
+  paymentMethod?: "stripe" | "cash";
+};
+
+function readDraft(): OrderDraft | null {
+  try {
+    const raw = window.sessionStorage.getItem(ORDER_DRAFT_KEY);
+    return raw ? (JSON.parse(raw) as OrderDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type FieldKey =
+  | "contactName"
+  | "contactPhone"
+  | "contactEmail"
+  | "addressLine1"
+  | "city"
+  | "postcode";
+const FIELD_ORDER: FieldKey[] = [
+  "contactName",
+  "contactPhone",
+  "contactEmail",
+  "addressLine1",
+  "city",
+  "postcode",
+];
+
+function prefersReducedMotion() {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function scrollToElement(el: Element | null, block: ScrollLogicalPosition = "start") {
+  el?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block });
+}
+
 export default function MenuBrowser({
   dishes,
   plans,
   cutoffConfig,
   initialDishId = null,
   initialDay = null,
+  checkoutCancelled = false,
 }: {
   dishes: DishView[];
   plans: PlanView[];
@@ -96,6 +155,8 @@ export default function MenuBrowser({
   initialDishId?: string | null;
   /** The day the visitor had filtered the menu to, if any. */
   initialDay?: WeekdayName | null;
+  /** Back from Stripe's Cancel button (?checkout=cancelled). */
+  checkoutCancelled?: boolean;
 }) {
   const eligibleDates = useMemo(
     () => getEligibleWindow(cutoffConfig),
@@ -140,6 +201,79 @@ export default function MenuBrowser({
   const [paymentMethod, setPaymentMethod] = useState<"stripe" | "cash">("stripe");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [touched, setTouched] = useState<Partial<Record<FieldKey, boolean>>>({});
+  const [showCancelledNotice, setShowCancelledNotice] = useState(checkoutCancelled);
+  // Saving waits until the restore below has been applied, so the empty
+  // first render never overwrites a saved order.
+  const [draftRestored, setDraftRestored] = useState(false);
+
+  // Restore the order in progress once, after hydration (sessionStorage
+  // isn't available on the server). Anything no longer orderable — a past
+  // date, a dish that's gone or not cooked that day, a retired plan — is
+  // dropped rather than restored.
+  useEffect(() => {
+    const draft = readDraft();
+    setDraftRestored(true);
+    if (!draft) return;
+    const plan = plans.find((p) => p.id === draft.planId) ?? null;
+    let meals = (Array.isArray(draft.meals) ? draft.meals : []).filter((m) => {
+      const dish = dishes.find((d) => d.id === m?.dishId);
+      return (
+        dish &&
+        eligibleDates.includes(m.date) &&
+        dish.availableDays.includes(getWeekday(m.date))
+      );
+    });
+    meals = meals.map((m) => ({
+      ...m,
+      time: deliveryTimeSlots.includes(m.time) ? m.time : deliveryTimeSlots[0],
+    }));
+    if (menuPick && !meals.some((m) => m.dishId === menuPick.dishId && m.date === menuPick.date)) {
+      meals = [...meals, menuPick];
+    }
+    if (plan && !plan.allowExtraMeals) meals = meals.slice(0, plan.mealCount);
+    if (plan) setSelectedPlanId(plan.id);
+    setSelectedMeals(meals);
+    const text = (v: unknown) => (typeof v === "string" ? v : "");
+    setContactName(text(draft.contactName));
+    setContactPhone(text(draft.contactPhone));
+    setContactEmail(text(draft.contactEmail));
+    setAddressLine1(text(draft.addressLine1));
+    setAddressLine2(text(draft.addressLine2));
+    setCity(text(draft.city));
+    setPostcode(text(draft.postcode));
+    setNotes(text(draft.notes));
+    if (draft.paymentMethod === "cash" || draft.paymentMethod === "stripe") {
+      setPaymentMethod(draft.paymentMethod);
+    }
+    // Runs once on arrival; plans, dishes and the date window are fixed by then.
+  }, []);
+
+  useEffect(() => {
+    if (!draftRestored) return;
+    const draft: OrderDraft = {
+      planId: selectedPlanId,
+      meals: selectedMeals,
+      contactName,
+      contactPhone,
+      contactEmail,
+      addressLine1,
+      addressLine2,
+      city,
+      postcode,
+      notes,
+      paymentMethod,
+    };
+    try {
+      window.sessionStorage.setItem(ORDER_DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      // Storage full or blocked (some private modes): the order just won't
+      // survive a reload, which is how it always behaved.
+    }
+  }, [
+    draftRestored, selectedPlanId, selectedMeals, contactName, contactPhone, contactEmail,
+    addressLine1, addressLine2, city, postcode, notes, paymentMethod,
+  ]);
 
   const selectedPlan = plans.find((p) => p.id === selectedPlanId) ?? null;
   const mealCount = selectedPlan?.mealCount ?? 0;
@@ -242,13 +376,40 @@ export default function MenuBrowser({
     return dishes.find((d) => d.id === dishId)?.name ?? dishId;
   }
 
-  const hasContactDetails =
-    contactName.trim() !== "" &&
-    contactPhone.trim() !== "" &&
-    contactEmail.trim() !== "" &&
-    addressLine1.trim() !== "" &&
-    city.trim() !== "" &&
-    postcode.trim() !== "";
+  // Plain-English problems with the delivery details, shown under each
+  // field once it's been left (or Pay was pressed). The server re-checks
+  // everything regardless.
+  const fieldErrors: Partial<Record<FieldKey, string>> = {};
+  if (contactName.trim() === "") fieldErrors.contactName = "Please enter your name.";
+  const phoneDigits = contactPhone.replace(/\D/g, "");
+  if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+    fieldErrors.contactPhone =
+      contactPhone.trim() === ""
+        ? "Please enter a phone number so our driver can reach you."
+        : "That doesn't look like a full phone number, for example 07700 900123.";
+  }
+  if (!EMAIL_RE.test(contactEmail.trim())) {
+    fieldErrors.contactEmail =
+      contactEmail.trim() === ""
+        ? "Please enter your email so we can send your confirmation."
+        : "Please check your email address, for example name@example.com.";
+  }
+  if (addressLine1.trim() === "") fieldErrors.addressLine1 = "Please enter the first line of your address.";
+  if (city.trim() === "") fieldErrors.city = "Please enter your town or city.";
+  if (!UK_POSTCODE_RE.test(postcode.trim())) {
+    fieldErrors.postcode =
+      postcode.trim() === ""
+        ? "Please enter your postcode."
+        : "Please enter a full UK postcode, for example SS1 1AA.";
+  }
+  const hasContactDetails = FIELD_ORDER.every((k) => !fieldErrors[k]);
+  const visibleError = (k: FieldKey) => (touched[k] ? fieldErrors[k] : undefined);
+  const fieldA11y = (k: FieldKey) => ({
+    id: `field-${k}`,
+    onBlur: () => setTouched((t) => ({ ...t, [k]: true })),
+    "aria-invalid": visibleError(k) ? true : undefined,
+    "aria-describedby": visibleError(k) ? `field-${k}-error` : undefined,
+  });
 
   const mealsSatisfied = allowExtraMeals
     ? selectedMeals.length >= mealCount
@@ -260,6 +421,23 @@ export default function MenuBrowser({
   // so there's somewhere useful to scroll to rather than just disabling it.
   const canScrollToCheckoutForm = mealsSatisfied && !hasContactDetails;
   const checkoutSectionRef = useRef<HTMLElement>(null);
+  const mealsSectionRef = useRef<HTMLElement>(null);
+
+  // Pay pressed before everything's ready: take the customer to the first
+  // thing that needs doing instead of a disabled button with no explanation.
+  function showFirstProblem() {
+    if (!selectedPlan || !mealsSatisfied) {
+      scrollToElement(mealsSectionRef.current);
+      return;
+    }
+    setTouched(Object.fromEntries(FIELD_ORDER.map((k) => [k, true])));
+    const first = FIELD_ORDER.find((k) => fieldErrors[k]);
+    const el = first ? document.getElementById(`field-${first}`) : null;
+    if (el) {
+      scrollToElement(el, "center");
+      (el as HTMLInputElement).focus({ preventScroll: true });
+    }
+  }
 
   // --- Analytics (src/lib/analytics.ts). Together with the /order page view
   // these make the funnel: plan -> meals complete -> details started ->
@@ -272,6 +450,8 @@ export default function MenuBrowser({
     const url = new URL(window.location.href);
     if (url.searchParams.get("checkout") === "cancelled") {
       track("order-checkout-cancelled");
+      url.searchParams.delete("checkout");
+      window.history.replaceState(null, "", url.pathname + url.search);
     }
     if (url.searchParams.has("dish") || url.searchParams.has("day")) {
       if (menuPick) {
@@ -386,6 +566,7 @@ export default function MenuBrowser({
         // page by passing the order's own id in place of a Stripe
         // session id (the by-session route accepts either for cash
         // orders — see its comment for why that's safe).
+        clearOrderDraft();
         window.location.href = `/order-confirmed?session_id=${encodeURIComponent(data.orderId)}`;
       }
     } catch {
@@ -397,6 +578,26 @@ export default function MenuBrowser({
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-10 bg-cream p-6 pb-28 font-sans text-espresso antialiased sm:p-8 sm:pb-28">
+      {showCancelledNotice && (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-xl border border-honey/60 bg-honey/15 px-4 py-3 text-sm text-espresso"
+        >
+          <Icon name="info" className="mt-0.5 shrink-0 text-[20px]" />
+          <p className="flex-1">
+            Payment cancelled, and you haven&apos;t been charged. Your order is still
+            here: press Pay when you&apos;re ready.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowCancelledNotice(false)}
+            aria-label="Dismiss"
+            className="-m-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-espresso/70 hover:bg-white/60 hover:text-espresso"
+          >
+            <Icon name="close" className="text-[20px]" />
+          </button>
+        </div>
+      )}
       {menuPick &&
         selectedMeals.some((m) => m.dishId === menuPick.dishId && m.date === menuPick.date) && (
         <div
@@ -455,7 +656,7 @@ export default function MenuBrowser({
                   <span
                     className={`block sm:inline ${plan.id === selectedPlanId ? "text-white/90" : "text-espresso/75"}`}
                   >
-                    {" "}
+                    <span className="hidden sm:inline"> · </span>
                     {formatGbp(plan.priceGbp / plan.mealCount)} a meal
                   </span>
                 </div>
@@ -465,7 +666,7 @@ export default function MenuBrowser({
         </div>
       </section>
 
-      <section className="flex flex-col gap-4">
+      <section ref={mealsSectionRef} className="flex scroll-mt-24 flex-col gap-4">
         <div className="flex items-center justify-between">
           <h2 className="flex items-center gap-2 font-serif text-2xl font-semibold text-espresso">
             <StepBadge number={2} done={mealCount > 0 && mealsSatisfied} />
@@ -689,7 +890,7 @@ export default function MenuBrowser({
 
       <section
         ref={checkoutSectionRef}
-        className="flex flex-col gap-4 rounded-xl border border-card-border bg-white p-6 shadow-sm"
+        className="flex scroll-mt-24 flex-col gap-4 rounded-xl border border-card-border bg-white p-6 shadow-sm"
       >
         <h2 className="flex items-center gap-2 font-serif text-2xl font-semibold text-espresso">
           <StepBadge number={3} done={canCheckout} />
@@ -710,9 +911,12 @@ export default function MenuBrowser({
 
         <form
           id="checkout-form"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            if (canCheckout && !isSubmitting) handleCheckout();
+            if (isSubmitting) return;
+            if (canCheckout) handleCheckout();
+            else showFirstProblem();
           }}
           className="grid grid-cols-1 gap-8 lg:grid-cols-[1.6fr_1fr]"
         >
@@ -729,9 +933,16 @@ export default function MenuBrowser({
                 autoComplete="name"
                 autoCapitalize="words"
                 enterKeyHint="next"
-                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base aria-[invalid=true]:border-red-600 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                {...fieldA11y("contactName")}
                 required
               />
+              {visibleError("contactName") && (
+                <span id="field-contactName-error" className="flex items-start gap-1 text-sm text-red-700">
+                  <Icon name="error" className="mt-0.5 shrink-0 text-[16px]" />
+                  {visibleError("contactName")}
+                </span>
+              )}
             </label>
             <label className="flex flex-col gap-1 text-sm text-espresso">
               Phone
@@ -742,9 +953,16 @@ export default function MenuBrowser({
                 autoComplete="tel"
                 inputMode="tel"
                 enterKeyHint="next"
-                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base aria-[invalid=true]:border-red-600 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                {...fieldA11y("contactPhone")}
                 required
               />
+              {visibleError("contactPhone") && (
+                <span id="field-contactPhone-error" className="flex items-start gap-1 text-sm text-red-700">
+                  <Icon name="error" className="mt-0.5 shrink-0 text-[16px]" />
+                  {visibleError("contactPhone")}
+                </span>
+              )}
             </label>
             <label className="flex flex-col gap-1 text-sm text-espresso">
               Email
@@ -757,9 +975,16 @@ export default function MenuBrowser({
                 autoCapitalize="none"
                 spellCheck={false}
                 enterKeyHint="next"
-                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base aria-[invalid=true]:border-red-600 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                {...fieldA11y("contactEmail")}
                 required
               />
+              {visibleError("contactEmail") && (
+                <span id="field-contactEmail-error" className="flex items-start gap-1 text-sm text-red-700">
+                  <Icon name="error" className="mt-0.5 shrink-0 text-[16px]" />
+                  {visibleError("contactEmail")}
+                </span>
+              )}
             </label>
             <label className="flex flex-col gap-1 text-sm text-espresso sm:col-span-2">
               Address line 1
@@ -769,9 +994,16 @@ export default function MenuBrowser({
                 onChange={(e) => setAddressLine1(e.target.value)}
                 autoComplete="address-line1"
                 enterKeyHint="next"
-                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base aria-[invalid=true]:border-red-600 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                {...fieldA11y("addressLine1")}
                 required
               />
+              {visibleError("addressLine1") && (
+                <span id="field-addressLine1-error" className="flex items-start gap-1 text-sm text-red-700">
+                  <Icon name="error" className="mt-0.5 shrink-0 text-[16px]" />
+                  {visibleError("addressLine1")}
+                </span>
+              )}
             </label>
             <label className="flex flex-col gap-1 text-sm text-espresso sm:col-span-2">
               Address line 2
@@ -781,7 +1013,7 @@ export default function MenuBrowser({
                 onChange={(e) => setAddressLine2(e.target.value)}
                 autoComplete="address-line2"
                 enterKeyHint="next"
-                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base aria-[invalid=true]:border-red-600 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
               />
             </label>
             <label className="flex flex-col gap-1 text-sm text-espresso">
@@ -792,9 +1024,16 @@ export default function MenuBrowser({
                 onChange={(e) => setCity(e.target.value)}
                 autoComplete="address-level2"
                 enterKeyHint="next"
-                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base aria-[invalid=true]:border-red-600 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                {...fieldA11y("city")}
                 required
               />
+              {visibleError("city") && (
+                <span id="field-city-error" className="flex items-start gap-1 text-sm text-red-700">
+                  <Icon name="error" className="mt-0.5 shrink-0 text-[16px]" />
+                  {visibleError("city")}
+                </span>
+              )}
             </label>
             <label className="flex flex-col gap-1 text-sm text-espresso">
               Postcode
@@ -805,16 +1044,23 @@ export default function MenuBrowser({
                 autoComplete="postal-code"
                 autoCapitalize="characters"
                 enterKeyHint="next"
-                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base aria-[invalid=true]:border-red-600 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                {...fieldA11y("postcode")}
                 required
               />
+              {visibleError("postcode") && (
+                <span id="field-postcode-error" className="flex items-start gap-1 text-sm text-red-700">
+                  <Icon name="error" className="mt-0.5 shrink-0 text-[16px]" />
+                  {visibleError("postcode")}
+                </span>
+              )}
             </label>
             <label className="flex flex-col gap-1 text-sm text-espresso sm:col-span-2">
               Notes / dietary restrictions (optional)
               <textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base aria-[invalid=true]:border-red-600 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
                 rows={2}
                 maxLength={1000}
                 placeholder="e.g. nut allergy, no dairy, leave at the door…"
@@ -923,10 +1169,12 @@ export default function MenuBrowser({
 
             <button
               type="submit"
-              disabled={!canCheckout || isSubmitting}
+              disabled={isSubmitting}
               className={`flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 font-semibold text-white shadow-md transition active:scale-[0.98] ${
-                canCheckout && !isSubmitting
-                  ? "bg-terracotta hover:bg-terracotta-dark hover:shadow-lg"
+                !isSubmitting
+                  ? canCheckout
+                    ? "bg-terracotta hover:bg-terracotta-dark hover:shadow-lg"
+                    : "bg-terracotta/85 hover:bg-terracotta"
                   : "cursor-not-allowed bg-card-border text-espresso/60 shadow-none"
               }`}
             >
@@ -1004,10 +1252,7 @@ export default function MenuBrowser({
               if (canCheckout) {
                 handleCheckout();
               } else if (canScrollToCheckoutForm) {
-                checkoutSectionRef.current?.scrollIntoView({
-                  behavior: "smooth",
-                  block: "start",
-                });
+                scrollToElement(checkoutSectionRef.current);
               }
             }}
             className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-5 text-sm font-semibold shadow-md transition active:scale-[0.98] ${

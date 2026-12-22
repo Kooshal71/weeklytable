@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { clearOrderDraft } from "@/lib/orderDraft";
 import { useSearchParams } from "next/navigation";
 import { formatGuaranteeWindow, formatTime12h } from "@/lib/deliveryTime";
 import { track } from "@/lib/analytics";
@@ -23,6 +24,17 @@ type OrderSummary = {
   notes: string | null;
   meals: MealSummary[];
 };
+
+// "Wed 23 Dec" from "2026-12-23" (UTC, so the day never shifts).
+function formatMealDate(date: string) {
+  const d = new Date(`${date.slice(0, 10)}T00:00:00.000Z`);
+  return d.toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+}
 
 const MAX_POLL_ATTEMPTS = 8;
 const POLL_INTERVAL_MS = 1500;
@@ -72,6 +84,7 @@ export default function ConfirmationView() {
     order !== null && (order.paymentMethod === "cash" || order.status !== "pending_payment");
   useEffect(() => {
     if (!order || !isConfirmed) return;
+    clearOrderDraft();
     const key = `wt-tracked-order-${order.orderId}`;
     try {
       if (localStorage.getItem(key)) return;
@@ -136,7 +149,9 @@ export default function ConfirmationView() {
             <ul className="mt-1 flex flex-col gap-1">
               {order.meals.map((meal, i) => (
                 <li key={i}>
-                  <span className="font-medium text-terracotta">{meal.deliveryDate}</span>{" "}
+                  <span className="font-medium text-terracotta">
+                    {formatMealDate(meal.deliveryDate)}
+                  </span>{" "}
                   — {meal.dishName}
                   {meal.deliveryTime && (
                     <span className="block text-xs text-espresso/75">

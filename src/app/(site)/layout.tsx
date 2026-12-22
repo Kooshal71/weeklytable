@@ -23,13 +23,13 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
             <p className="font-serif text-base font-medium text-espresso">Weekly Table</p>
             <p>Homemade food, made with care — delivered across Southend-on-Sea.</p>
           </div>
-          <div className="flex flex-col items-center gap-1 sm:items-end">
+          <div className="flex flex-col items-center sm:items-end sm:gap-1">
             <a
               href={SUPPORT_PHONE_TEL}
               data-umami-event="contact"
               data-umami-event-method="phone"
               data-umami-event-location="footer"
-              className="transition hover:text-terracotta"
+              className="inline-flex min-h-11 items-center transition hover:text-terracotta sm:min-h-0"
             >
               {SUPPORT_PHONE_DISPLAY}
             </a>
@@ -38,7 +38,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
               data-umami-event="contact"
               data-umami-event-method="email"
               data-umami-event-location="footer"
-              className="transition hover:text-terracotta"
+              className="inline-flex min-h-11 items-center transition hover:text-terracotta sm:min-h-0"
             >
               {SUPPORT_EMAIL_DISPLAY}
             </a>

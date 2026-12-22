@@ -28,7 +28,11 @@ export const dynamic = "force-dynamic";
 export default async function OrderPage({
   searchParams,
 }: {
-  searchParams: Promise<{ dish?: string | string[]; day?: string | string[] }>;
+  searchParams: Promise<{
+    dish?: string | string[];
+    day?: string | string[];
+    checkout?: string | string[];
+  }>;
 }) {
   const params = await searchParams;
   const initialDishId = firstParam(params.dish) ?? null;
@@ -86,6 +90,7 @@ export default async function OrderPage({
         plans={plans}
         initialDishId={initialDishId}
         initialDay={initialDay}
+        checkoutCancelled={firstParam(params.checkout) === "cancelled"}
         cutoffConfig={{
           leadDays: cutoffConfig.leadDays,
           cutoffTime: cutoffConfig.cutoffTime,

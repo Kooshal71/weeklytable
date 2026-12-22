@@ -75,7 +75,7 @@ function buildEmailHtml(order: OrderForEmail): string {
       const timeHtml = item.deliveryTime
         ? ` <span style="color:#2B2421B3;font-size:13px;">(requested ${formatTime12h(item.deliveryTime)}, guaranteed ${formatGuaranteeWindow(item.deliveryTime)})</span>`
         : "";
-      return `<li style="margin-bottom:6px;"><strong style="color:#C85A32;">${escapeHtml(dateStr)}</strong> — ${escapeHtml(item.dishNameSnapshot)}${timeHtml}</li>`;
+      return `<li style="margin-bottom:6px;"><strong style="color:#B04E2A;">${escapeHtml(dateStr)}</strong> — ${escapeHtml(item.dishNameSnapshot)}${timeHtml}</li>`;
     })
     .join("");
 
@@ -90,7 +90,7 @@ function buildEmailHtml(order: OrderForEmail): string {
 
   return `
 <div style="font-family:Georgia,serif;max-width:560px;margin:0 auto;background:#FBF7EE;padding:32px;color:#2B2421;">
-  <p style="color:#C85A32;font-weight:600;margin:0 0 4px;">Weekly Table</p>
+  <p style="color:#B04E2A;font-weight:600;margin:0 0 4px;">Weekly Table</p>
   <h1 style="font-size:22px;margin:0 0 16px;">Thanks, ${escapeHtml(order.contactName.split(" ")[0])} — your order is confirmed</h1>
   <p style="margin:0 0 16px;"><strong>${escapeHtml(order.planLabelSnapshot)}</strong> (£${(order.planPriceGbpSnapshot / 100).toFixed(2)})</p>
   <ul style="list-style:none;padding:0;margin:0 0 16px;">${mealsHtml}</ul>
@@ -99,7 +99,7 @@ function buildEmailHtml(order: OrderForEmail): string {
   <p style="margin:16px 0;color:#2B2421B3;">${paymentNote}</p>
   <p style="margin:24px 0 0;font-size:13px;color:#2B2421B3;">
     Need help? Call us on
-    <a href="${SUPPORT_PHONE_TEL}" style="color:#C85A32;font-weight:600;">${SUPPORT_PHONE_DISPLAY}</a>.
+    <a href="${SUPPORT_PHONE_TEL}" style="color:#B04E2A;font-weight:600;">${SUPPORT_PHONE_DISPLAY}</a>.
   </p>
 </div>`.trim();
 }

@@ -8,3 +8,20 @@
 html {
   font-size: 112.5%;
 }
+
+/* "Reduce motion" on the device: no hover lifts, press scaling, smooth
+   scrolling or transitions (the design never relies on them to show state). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  [class*="hover:-translate-y"]:hover,
+  [class*="active:scale"]:active {
+    transform: none !important;
+  }
+}

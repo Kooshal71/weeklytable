@@ -55,4 +55,5 @@ export async function toggleOrderItemFulfilled(orderItemId: string, fulfilled: b
   });
   revalidatePath(`/admin/orders/${item.orderId}`);
   revalidatePath("/admin/orders");
+  revalidatePath("/admin/orders/upcoming");
 }
