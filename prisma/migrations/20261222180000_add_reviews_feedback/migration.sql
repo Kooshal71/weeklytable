@@ -29,7 +29,6 @@ CREATE TABLE "FoodReview" (
     "rating" INTEGER NOT NULL,
     "comment" TEXT,
     "displayName" TEXT NOT NULL,
-    "area" TEXT,
     "consentToPublish" BOOLEAN NOT NULL DEFAULT false,
     "status" "ReviewStatus" NOT NULL DEFAULT 'pending',
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -79,3 +78,11 @@ ALTER TABLE "FoodReview" ADD CONSTRAINT "FoodReview_dishId_fkey" FOREIGN KEY ("d
 -- AddForeignKey
 ALTER TABLE "DishSuggestion" ADD CONSTRAINT "DishSuggestion_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
+
+-- CreateTable
+CREATE TABLE "ReviewEmailOptOut" (
+    "email" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "ReviewEmailOptOut_pkey" PRIMARY KEY ("email")
+);

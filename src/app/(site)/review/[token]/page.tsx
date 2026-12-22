@@ -58,7 +58,7 @@ export default async function ReviewPage({
           deliveryTime: true,
           dish: { select: { imageUrl: true } },
           review: {
-            select: { rating: true, comment: true, displayName: true, area: true, consentToPublish: true },
+            select: { rating: true, comment: true, displayName: true, consentToPublish: true },
           },
         },
       },
@@ -111,7 +111,6 @@ export default async function ReviewPage({
       highlightDay={typeof day === "string" ? day : undefined}
       defaults={{
         displayName: previous?.displayName ?? order.contactName.split(" ")[0],
-        area: previous?.area ?? "",
         consentToPublish: previous?.consentToPublish ?? false,
       }}
     />

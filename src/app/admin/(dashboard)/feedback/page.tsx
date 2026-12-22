@@ -63,7 +63,7 @@ export default async function FeedbackPage() {
         </div>
         {r.comment ? <p className="text-neutral-800">&ldquo;{r.comment}&rdquo;</p> : <p className="text-neutral-500">No comment</p>}
         <p className="text-xs text-neutral-600">
-          Shown as &ldquo;{r.area ? `${r.displayName}, ${r.area}` : r.displayName}&rdquo; · order by {r.order.contactName} ·{" "}
+          Shown as &ldquo;{r.displayName}&rdquo; · order by {r.order.contactName} ·{" "}
           {formatDate(r.createdAt)} · {r.consentToPublish ? "OK to publish" : "Not for publishing"} ·{" "}
           <span className="font-medium">{STATUS_LABEL[r.status]}</span>
         </p>

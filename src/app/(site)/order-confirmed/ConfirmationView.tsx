@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { formatGuaranteeWindow, formatTime12h } from "@/lib/deliveryTime";
 import { track } from "@/lib/analytics";
 import OrderingFeedbackCard from "./OrderingFeedbackCard";
+import ReviewEmailToggle from "./ReviewEmailToggle";
 
 type MealSummary = {
   dishName: string;
@@ -166,8 +167,9 @@ export default function ConfirmationView() {
           ? "Please have the exact amount ready — payment is collected on delivery."
           : `A confirmation has been sent to ${order.contactEmail}.`}
       </p>
-      <div className="mt-4">
+      <div className="mt-4 flex flex-col gap-3">
         <OrderingFeedbackCard sessionId={sessionId} orderId={order.orderId} />
+        <ReviewEmailToggle sessionId={sessionId} />
       </div>
     </div>
   );

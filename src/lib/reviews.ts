@@ -25,7 +25,6 @@ export const MIN_REVIEWS_FOR_STRIP = 3;
 
 export const MAX_COMMENT_LENGTH = 600;
 export const MAX_NAME_LENGTH = 40;
-export const MAX_AREA_LENGTH = 40;
 export const MAX_DISH_SUGGESTION_LENGTH = 80;
 
 export function newReviewToken(): string {
@@ -139,6 +138,11 @@ export function cleanText(value: unknown, max: number): string | null | undefine
   const trimmed = value.trim().replace(/\s+/g, " ");
   if (trimmed.length > max) return undefined;
   return trimmed === "" ? null : trimmed;
+}
+
+/** Key for ReviewEmailOptOut. */
+export function normaliseEmail(email: string): string {
+  return email.trim().toLowerCase();
 }
 
 export function isRating(value: unknown): value is number {

@@ -12,7 +12,7 @@ export async function GET() {
       where: { status: "approved", consentToPublish: true, comment: { not: null } },
       orderBy: [{ rating: "desc" }, { createdAt: "desc" }],
       take: 12,
-      select: { id: true, rating: true, comment: true, displayName: true, area: true, dishNameSnapshot: true },
+      select: { id: true, rating: true, comment: true, displayName: true, dishNameSnapshot: true },
     }),
     prisma.foodReview.aggregate({ _avg: { rating: true }, _count: { _all: true } }),
   ]);
@@ -25,7 +25,7 @@ export async function GET() {
             id: r.id,
             rating: r.rating,
             comment: r.comment,
-            name: r.area ? `${r.displayName}, ${r.area}` : r.displayName,
+            name: r.displayName,
             dish: r.dishNameSnapshot,
           }))
         : [],

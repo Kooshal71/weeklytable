@@ -38,7 +38,7 @@ export default function ReviewForm({
   firstName: string;
   meals: ReviewableMeal[];
   highlightDay?: string;
-  defaults: { displayName: string; area: string; consentToPublish: boolean };
+  defaults: { displayName: string; consentToPublish: boolean };
 }) {
   const [ratings, setRatings] = useState<Record<string, number>>(() =>
     Object.fromEntries(meals.filter((m) => m.existing).map((m) => [m.id, m.existing!.rating])),
@@ -47,7 +47,6 @@ export default function ReviewForm({
     Object.fromEntries(meals.filter((m) => m.existing).map((m) => [m.id, m.existing!.comment])),
   );
   const [displayName, setDisplayName] = useState(defaults.displayName);
-  const [area, setArea] = useState(defaults.area);
   const [consent, setConsent] = useState(defaults.consentToPublish);
   const [suggestion, setSuggestion] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "done">("idle");
@@ -82,7 +81,6 @@ export default function ReviewForm({
         body: JSON.stringify({
           token,
           displayName,
-          area,
           consentToPublish: consent,
           dishSuggestion: suggestion,
           reviews: rated.map((m) => ({
@@ -187,29 +185,16 @@ export default function ReviewForm({
       )}
 
       <section className="flex flex-col gap-4 rounded-2xl border border-card-border bg-cream-dim/50 p-4 sm:p-5">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm font-medium text-espresso">
-            First name
-            <input
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              autoComplete="given-name"
-              maxLength={40}
-              className={inputClass}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium text-espresso">
-            Area (optional)
-            <input
-              value={area}
-              onChange={(e) => setArea(e.target.value)}
-              placeholder="e.g. Leigh-on-Sea"
-              autoComplete="address-level2"
-              maxLength={40}
-              className={inputClass}
-            />
-          </label>
-        </div>
+        <label className="flex flex-col gap-1 text-sm font-medium text-espresso sm:max-w-xs">
+          First name
+          <input
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            autoComplete="given-name"
+            maxLength={40}
+            className={inputClass}
+          />
+        </label>
         <label className="flex items-start gap-3 text-sm text-espresso">
           <input
             type="checkbox"
@@ -218,7 +203,7 @@ export default function ReviewForm({
             className="mt-0.5 h-5 w-5 shrink-0 accent-terracotta"
           />
           <span>
-            Happy for us to show my review on our website, with my first name and area.
+            Happy for us to show my review on our website with my first name.
           </span>
         </label>
       </section>

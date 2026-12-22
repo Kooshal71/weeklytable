@@ -64,7 +64,7 @@ export default function OrderingFeedbackCard({
   if (status === "done") {
     return (
       <p className="rounded-2xl border border-card-border bg-white p-4 text-sm text-espresso/80">
-        Thanks for the feedback. After each delivery we&apos;ll email you to ask how the food was.
+        Thanks for the feedback.
       </p>
     );
   }

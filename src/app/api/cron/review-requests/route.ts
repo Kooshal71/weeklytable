@@ -8,6 +8,7 @@ import {
   dueReviewEmailGroups,
   isoDate,
   newReviewToken,
+  normaliseEmail,
 } from "@/lib/reviews";
 
 export const dynamic = "force-dynamic";
@@ -76,6 +77,12 @@ export async function POST(req: NextRequest) {
       where: { id: group.orderId },
       select: { id: true, contactName: true, contactEmail: true, reviewToken: true },
     });
+    // Customer turned review emails off: leave the meals marked as asked.
+    const optedOut = await prisma.reviewEmailOptOut.findUnique({
+      where: { email: normaliseEmail(order.contactEmail) },
+    });
+    if (optedOut) continue;
+
     let token = order.reviewToken;
     if (!token) {
       token = newReviewToken();
@@ -87,6 +94,7 @@ export async function POST(req: NextRequest) {
       contactEmail: order.contactEmail,
       dishNames: group.items.map((i) => i.dishNameSnapshot),
       reviewUrl: `${siteUrl(req)}/review/${token}?day=${date}`,
+      stopUrl: `${siteUrl(req)}/review/${token}/stop`,
     });
 
     if (ok) {

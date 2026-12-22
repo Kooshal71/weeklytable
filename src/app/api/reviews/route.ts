@@ -3,7 +3,6 @@ import { prisma } from "@/lib/prisma";
 import { getDateWindow } from "@/lib/cutoff";
 import {
   LIVE_ORDER_WHERE,
-  MAX_AREA_LENGTH,
   MAX_COMMENT_LENGTH,
   MAX_DISH_SUGGESTION_LENGTH,
   MAX_NAME_LENGTH,
@@ -49,8 +48,6 @@ export async function POST(req: NextRequest) {
 
   const displayName = cleanText(body.displayName, MAX_NAME_LENGTH);
   if (!displayName) return bad("Please enter your first name.");
-  const area = cleanText(body.area, MAX_AREA_LENGTH);
-  if (area === undefined) return bad("Please keep your area short, for example Leigh-on-Sea.");
   const consent = body.consentToPublish === true;
 
   const suggestion = cleanText(body.dishSuggestion, MAX_DISH_SUGGESTION_LENGTH);
@@ -80,7 +77,6 @@ export async function POST(req: NextRequest) {
         rating: r.rating,
         comment: r.comment,
         displayName,
-        area,
         consentToPublish: consent,
         // Any change goes back to the owner for approval.
         status: "pending" as const,

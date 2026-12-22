@@ -257,9 +257,8 @@ model FoodReview {
   rating           Int // 1-5
   comment          String?
 
-  // What the review strip shows, e.g. "Sarah, Leigh-on-Sea".
+  // First name shown in the review strip.
   displayName      String
-  area             String?
   consentToPublish Boolean      @default(false)
   status           ReviewStatus @default(pending)
 
@@ -293,5 +292,12 @@ model AdminUser {
   // actions still trace back to a named account.
   isActive Boolean @default(true)
 
+  createdAt DateTime @default(now())
+}
+
+// Customers who asked not to get "How was your dinner?" emails, by
+// lower-cased email address, so it holds for their future orders too.
+model ReviewEmailOptOut {
+  email     String   @id
   createdAt DateTime @default(now())
 }

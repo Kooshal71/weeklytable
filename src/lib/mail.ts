@@ -173,6 +173,7 @@ type ReviewRequestEmail = {
   contactEmail: string;
   dishNames: string[];
   reviewUrl: string;
+  stopUrl: string;
 };
 
 function buildReviewRequestHtml(email: ReviewRequestEmail): string {
@@ -192,6 +193,10 @@ function buildReviewRequestHtml(email: ReviewRequestEmail): string {
   <p style="margin:0;font-size:13px;color:#2B2421B3;">
     Something not right? Call us on
     <a href="${SUPPORT_PHONE_TEL}" style="color:#93391A;font-weight:600;">${SUPPORT_PHONE_DISPLAY}</a> and we'll put it right.
+  </p>
+  <p style="margin:16px 0 0;font-size:12px;color:#2B2421B3;">
+    We send this once after each delivery day.
+    <a href="${escapeHtml(email.stopUrl)}" style="color:#2B2421B3;">Stop these emails</a>
   </p>
 </div>`.trim();
 }
