@@ -7,6 +7,7 @@ import {
   isClosureUpcoming,
   type WeekdayName,
 } from "@/lib/cutoff";
+import { isFirstOrderOfferActive } from "@/lib/promo";
 
 const WEEKDAY_NAMES: readonly WeekdayName[] = [
   "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
@@ -60,6 +61,8 @@ export default async function OrderPage({
   const [today] = getDateWindow(cutoffConfig.timezone, 1);
   const showClosureNotice = isClosureUpcoming(today);
 
+  const firstOrderOfferActive = isFirstOrderOfferActive();
+
   return (
     <>
       <header className="border-b border-card-border px-6 py-10 text-center sm:py-14">
@@ -70,6 +73,16 @@ export default async function OrderPage({
           Pick a plan, choose your meals, and tell us when you&apos;d like
           them delivered.
         </p>
+        {firstOrderOfferActive && (
+          <p className="mx-auto mt-6 flex max-w-xl items-start gap-2 rounded-xl border border-sage/50 bg-sage/10 px-4 py-3 text-left text-sm text-espresso">
+            <Icon name="sell" className="shrink-0 text-[20px] text-sage" />
+            <span>
+              <strong className="font-semibold">25% off your first order</strong>, taken
+              off automatically at checkout. New customers only, one per phone
+              number. Ends 28 February 2027.
+            </span>
+          </p>
+        )}
         {showClosureNotice && (
           <p
             role="note"
@@ -86,6 +99,7 @@ export default async function OrderPage({
         plans={plans}
         initialDishId={initialDishId}
         initialDay={initialDay}
+        firstOrderOfferActive={firstOrderOfferActive}
         cutoffConfig={{
           leadDays: cutoffConfig.leadDays,
           cutoffTime: cutoffConfig.cutoffTime,

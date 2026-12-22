@@ -149,13 +149,16 @@ model Order {
   planLabelSnapshot    String
   planPriceGbpSnapshot Int
 
-  contactName  String
-  contactPhone String
-  contactEmail String
-  addressLine1 String
-  addressLine2 String?
-  city         String
-  postcode     String
+  contactName     String
+  contactPhone    String
+  // contactPhone normalised (see normalizePhone in lib/promo.ts) — the key
+  // the first-order discount is limited by.
+  contactPhoneKey String  @default("")
+  contactEmail    String
+  addressLine1    String
+  addressLine2    String?
+  city            String
+  postcode        String
 
   // Free-text, whole-order notes (e.g. dietary restrictions) captured once
   // at checkout — not per-meal.
@@ -166,6 +169,10 @@ model Order {
   paymentMethod PaymentMethod @default(stripe)
 
   status OrderStatus @default(pending_payment)
+
+  // Pence taken off by the first-order discount (0 if none).
+  // planPriceGbpSnapshot is the amount actually charged, after this.
+  discountGbp Int @default(0)
 
   // Nullable: cash orders never create a real Stripe Checkout Session.
   // Postgres allows multiple NULLs in a unique index, so this doesn't
@@ -179,6 +186,7 @@ model Order {
   updatedAt DateTime @updatedAt
 
   @@index([status])
+  @@index([contactPhoneKey])
 }
 
 model OrderItem {

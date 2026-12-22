@@ -52,7 +52,8 @@ export default async function AdminOrderDetailPage({
         <div>
           <dt className="text-neutral-700">Plan</dt>
           <dd>
-            {order.planLabelSnapshot} ({formatGbp(order.planPriceGbpSnapshot)})
+            {order.planLabelSnapshot} ({formatGbp(order.planPriceGbpSnapshot)}
+            {order.discountGbp > 0 && `, ${formatGbp(order.discountGbp)} first-order discount`})
           </dd>
         </div>
         <div>

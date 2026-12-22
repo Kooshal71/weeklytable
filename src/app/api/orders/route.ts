@@ -6,6 +6,13 @@ import { isDeliveryDateEligible, getWeekday } from "@/lib/cutoff";
 import { isDeliveryTimeValid } from "@/lib/deliveryTime";
 import { sendOrderConfirmationEmail } from "@/lib/mail";
 import { UK_POSTCODE_RE } from "@/lib/address";
+import {
+  FIRST_ORDER_DISCOUNT_PERCENT,
+  firstOrderDiscountGbp,
+  isFirstOrderOfferActive,
+  isPlausiblePhone,
+  normalizePhone,
+} from "@/lib/promo";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -71,6 +78,7 @@ export async function POST(req: NextRequest) {
     postcode: rawPostcode,
     paymentMethod: rawPaymentMethod,
     notes: rawNotes,
+    expectedTotalGbp,
   } = body as Record<string, unknown>;
 
   if (typeof planId !== "string" || planId.trim() === "") {
@@ -91,9 +99,10 @@ export async function POST(req: NextRequest) {
   if (typeof contactName !== "string" || contactName.trim() === "") {
     return badRequest("contactName is required.");
   }
-  if (typeof contactPhone !== "string" || contactPhone.trim() === "") {
-    return badRequest("contactPhone is required.");
+  if (typeof contactPhone !== "string" || !isPlausiblePhone(contactPhone)) {
+    return badRequest("Please enter a valid phone number.");
   }
+  const contactPhoneKey = normalizePhone(contactPhone);
   if (typeof contactEmail !== "string" || !EMAIL_RE.test(contactEmail)) {
     return badRequest("contactEmail must be a valid email address.");
   }
@@ -179,9 +188,46 @@ export async function POST(req: NextRequest) {
   // charge per meal at the plan's own rate — never trust a client-supplied
   // total, this is the sole source of truth for what gets charged.
   const pricePerMealGbp = Math.round(plan.priceGbp / plan.mealCount);
-  const totalPriceGbp = plan.allowExtraMeals
+  const fullPriceGbp = plan.allowExtraMeals
     ? pricePerMealGbp * items.length
     : plan.priceGbp;
+
+  // First-order discount: once per phone number. A number counts as used
+  // once it's on an order that went through — paid or fulfilled, or a cash
+  // order that hasn't been cancelled (cash stays pending_payment until it's
+  // collected). Abandoned card checkouts don't use it up.
+  let discountGbp = 0;
+  if (isFirstOrderOfferActive()) {
+    const previousOrder = await prisma.order.findFirst({
+      where: {
+        contactPhoneKey,
+        OR: [
+          { status: { in: ["paid", "fulfilled"] } },
+          { paymentMethod: "cash", status: "pending_payment" },
+        ],
+      },
+      select: { id: true },
+    });
+    if (!previousOrder) discountGbp = firstOrderDiscountGbp(fullPriceGbp);
+  }
+  const totalPriceGbp = fullPriceGbp - discountGbp;
+
+  // The order page shows a price before we know whether the discount
+  // applies. If it showed something else, stop and tell the customer the
+  // real total rather than charging an amount they didn't see.
+  if (typeof expectedTotalGbp === "number" && expectedTotalGbp !== totalPriceGbp) {
+    return NextResponse.json(
+      {
+        error:
+          discountGbp === 0
+            ? `This phone number has already had the first-order discount, so your total is £${(totalPriceGbp / 100).toFixed(2)}. Press pay again to continue.`
+            : `Your total is £${(totalPriceGbp / 100).toFixed(2)}. Press pay again to continue.`,
+        totalGbp: totalPriceGbp,
+        discountGbp,
+      },
+      { status: 409 },
+    );
+  }
 
   const uniqueDishIds = Array.from(new Set(items.map((i) => i.dishId)));
   const activeDishes = await prisma.dish.findMany({
@@ -221,8 +267,10 @@ export async function POST(req: NextRequest) {
         planId: plan.id,
         planLabelSnapshot: plan.label,
         planPriceGbpSnapshot: totalPriceGbp,
+        discountGbp,
         contactName,
         contactPhone,
+        contactPhoneKey,
         contactEmail,
         addressLine1,
         addressLine2,
@@ -268,7 +316,11 @@ export async function POST(req: NextRequest) {
     )
     .join(", ");
 
-  const baseProductName = `${plan.label} — ${itemsSummary}`;
+  const discountLabel =
+    discountGbp > 0
+      ? ` (${FIRST_ORDER_DISCOUNT_PERCENT}% first-order discount, −£${(discountGbp / 100).toFixed(2)})`
+      : "";
+  const baseProductName = `${plan.label}${discountLabel} — ${itemsSummary}`;
   let productName = notes ? `${baseProductName} | Notes: ${notes}` : baseProductName;
   if (productName.length > MAX_STRIPE_PRODUCT_NAME_LENGTH) {
     const prefix = `${baseProductName} | Notes: `;
@@ -322,8 +374,10 @@ export async function POST(req: NextRequest) {
       planId: plan.id,
       planLabelSnapshot: plan.label,
       planPriceGbpSnapshot: totalPriceGbp,
+      discountGbp,
       contactName,
       contactPhone,
+      contactPhoneKey,
       contactEmail,
       addressLine1,
       addressLine2,

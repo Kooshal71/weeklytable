@@ -17,6 +17,7 @@ type OrderSummary = {
   paymentMethod: "stripe" | "cash";
   planLabel: string;
   priceGbp: number;
+  discountGbp?: number;
   contactName: string;
   contactEmail: string;
   deliveryAddress: string;
@@ -127,7 +128,11 @@ export default function ConfirmationView() {
         <div>
           <dt className="text-espresso/75">Plan</dt>
           <dd>
-            {order.planLabel} (£{(order.priceGbp / 100).toFixed(2)})
+            {order.planLabel} (£{(order.priceGbp / 100).toFixed(2)}
+            {order.discountGbp
+              ? `, including £${(order.discountGbp / 100).toFixed(2)} first-order discount`
+              : ""}
+            )
           </dd>
         </div>
         <div className="sm:col-span-2">
