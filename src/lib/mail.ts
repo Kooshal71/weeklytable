@@ -104,15 +104,18 @@ function buildEmailHtml(order: OrderForEmail): string {
 </div>`.trim();
 }
 
-// Never throws — a failed confirmation email must not fail order creation
-// or the Stripe webhook response. No-ops entirely (after logging once)
-// until all four MS365_* env vars are set, so this is safe to deploy
-// before credentials exist in any environment.
-export async function sendOrderConfirmationEmail(order: OrderForEmail): Promise<void> {
+// Sends one HTML email from the MS365 mailbox. Never throws. Returns false
+// when credentials are missing or Graph refused the message.
+async function sendGraphMail(
+  context: string,
+  to: string,
+  subject: string,
+  html: string,
+): Promise<boolean> {
   const creds = graphCredentials();
   if (!creds) {
-    console.warn("sendOrderConfirmationEmail: MS365 env vars not configured, skipping.");
-    return;
+    console.warn(`${context}: MS365 env vars not configured, skipping.`);
+    return false;
   }
 
   try {
@@ -127,9 +130,9 @@ export async function sendOrderConfirmationEmail(order: OrderForEmail): Promise<
         },
         body: JSON.stringify({
           message: {
-            subject: "Your Weekly Table order is confirmed",
-            body: { contentType: "HTML", content: buildEmailHtml(order) },
-            toRecipients: [{ emailAddress: { address: order.contactEmail } }],
+            subject,
+            body: { contentType: "HTML", content: html },
+            toRecipients: [{ emailAddress: { address: to } }],
           },
           saveToSentItems: true,
         }),
@@ -137,9 +140,68 @@ export async function sendOrderConfirmationEmail(order: OrderForEmail): Promise<
     );
 
     if (!res.ok) {
-      console.error("sendOrderConfirmationEmail: Graph sendMail failed:", res.status, await res.text());
+      console.error(`${context}: Graph sendMail failed:`, res.status, await res.text());
+      return false;
     }
+    return true;
   } catch (err) {
-    console.error("sendOrderConfirmationEmail: unexpected error:", err);
+    console.error(`${context}: unexpected error:`, err);
+    return false;
   }
+}
+
+/** True when the MS365 mailbox is configured, so emails can be sent. */
+export function isMailConfigured(): boolean {
+  return graphCredentials() !== null;
+}
+
+// Never throws — a failed confirmation email must not fail order creation
+// or the Stripe webhook response. No-ops entirely (after logging once)
+// until all four MS365_* env vars are set, so this is safe to deploy
+// before credentials exist in any environment.
+export async function sendOrderConfirmationEmail(order: OrderForEmail): Promise<void> {
+  await sendGraphMail(
+    "sendOrderConfirmationEmail",
+    order.contactEmail,
+    "Your Weekly Table order is confirmed",
+    buildEmailHtml(order),
+  );
+}
+
+type ReviewRequestEmail = {
+  contactName: string;
+  contactEmail: string;
+  dishNames: string[];
+  reviewUrl: string;
+};
+
+function buildReviewRequestHtml(email: ReviewRequestEmail): string {
+  const firstName = escapeHtml(email.contactName.split(" ")[0]);
+  const dishes = email.dishNames.map((d) => `<li style="margin-bottom:4px;">${escapeHtml(d)}</li>`).join("");
+  const url = escapeHtml(email.reviewUrl);
+  return `
+<div style="font-family:Georgia,serif;max-width:560px;margin:0 auto;background:#FBF7EE;padding:32px;color:#2B2421;">
+  <p style="color:#B04E2A;font-weight:600;margin:0 0 4px;">Weekly Table</p>
+  <h1 style="font-size:22px;margin:0 0 16px;">How was your dinner, ${firstName}?</h1>
+  <p style="margin:0 0 8px;">We hope you enjoyed it. Tonight we cooked:</p>
+  <ul style="margin:0 0 16px;padding-left:20px;">${dishes}</ul>
+  <p style="margin:0 0 20px;">It takes less than a minute to tell us how it was, and it helps us cook better for you.</p>
+  <p style="margin:0 0 24px;">
+    <a href="${url}" style="display:inline-block;background:#93391A;color:#FFFFFF;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:999px;">Rate your meal</a>
+  </p>
+  <p style="margin:0;font-size:13px;color:#2B2421B3;">
+    Something not right? Call us on
+    <a href="${SUPPORT_PHONE_TEL}" style="color:#93391A;font-weight:600;">${SUPPORT_PHONE_DISPLAY}</a> and we'll put it right.
+  </p>
+</div>`.trim();
+}
+
+/** "How was your dinner?" email. Returns true once Graph accepted it. */
+export async function sendReviewRequestEmail(email: ReviewRequestEmail): Promise<boolean> {
+  return sendGraphMail(
+    "sendReviewRequestEmail",
+    email.contactEmail,
+    "How was your Weekly Table dinner?",
+    buildReviewRequestHtml(email),
+  );
 }

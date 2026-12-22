@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import MenuBrowser from "@/components/MenuBrowser";
+import ReviewStrip from "@/components/reviews/ReviewStrip";
 import { Icon } from "@/components/Icon";
 import {
   CLOSURE_NOTICE,
@@ -80,6 +81,8 @@ export default async function OrderPage({
           </p>
         )}
       </header>
+
+      <ReviewStrip compact className="border-b border-card-border bg-cream-dim/40" />
 
       <MenuBrowser
         dishes={dishes}
