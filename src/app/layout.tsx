@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Newsreader, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
@@ -24,13 +24,22 @@ export const metadata: Metadata = {
     "Homemade food, made with care, delivered hot across Southend-on-Sea, 7 days a week.",
 };
 
+// viewportFit "cover" lets the order page's fixed bottom bar pad itself
+// clear of the iPhone home indicator with env(safe-area-inset-bottom).
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#FBF7EE",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en-GB">
       <head>
         {/* Decorative icons on the customer-facing pages only (see
             src/components/Icon.tsx) — loaded globally like the fonts above,

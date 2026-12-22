@@ -58,10 +58,13 @@ function formatGbp(pence: number) {
   return `£${(pence / 100).toFixed(2)}`;
 }
 
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// "Wed 23 Dec" — used for day tabs and the chosen-meals list.
 function formatDayTab(date: string) {
   const [, month, day] = date.split("-").map(Number);
   const weekday = WEEKDAY_SHORT[getWeekday(date)];
-  return `${weekday} ${day}/${month}`;
+  return `${weekday} ${day} ${MONTH_SHORT[month - 1]}`;
 }
 
 // The "1 / 2 / 3" section markers double as progress feedback — once a
@@ -421,15 +424,16 @@ export default function MenuBrowser({
           <StepBadge number={1} done={selectedPlan !== null} />
           Choose a plan
         </h2>
-        <div className="flex flex-wrap gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
           {plans.map((plan) => {
             const isMostPopular = plan.id === mostPopularPlanId;
             return (
               <button
                 key={plan.id}
                 type="button"
+                aria-pressed={plan.id === selectedPlanId}
                 onClick={() => selectPlan(plan.id)}
-                className={`relative rounded-xl border px-5 py-4 text-left shadow-sm transition active:scale-[0.98] ${
+                className={`relative rounded-xl border px-4 py-4 sm:px-5 text-left shadow-sm transition active:scale-[0.98] ${
                   plan.id === selectedPlanId
                     ? "border-terracotta bg-terracotta text-white shadow-md"
                     : "border-card-border bg-white hover:-translate-y-0.5 hover:border-terracotta/50 hover:shadow-md"
@@ -440,7 +444,7 @@ export default function MenuBrowser({
                     Most popular
                   </span>
                 )}
-                <div className="font-serif text-lg font-medium">{plan.label}</div>
+                <div className="font-serif text-base font-medium leading-snug sm:text-lg">{plan.label}</div>
                 <div
                   className={`text-sm ${
                     plan.id === selectedPlanId ? "text-white/90" : "text-espresso/85"
@@ -448,9 +452,11 @@ export default function MenuBrowser({
                 >
                   {plan.allowExtraMeals ? "From " : ""}
                   {formatGbp(plan.priceGbp)}
-                  <span className={plan.id === selectedPlanId ? "text-white/70" : "text-espresso/70"}>
+                  <span
+                    className={`block sm:inline ${plan.id === selectedPlanId ? "text-white/90" : "text-espresso/75"}`}
+                  >
                     {" "}
-                    ({formatGbp(plan.priceGbp / plan.mealCount)} / meal)
+                    {formatGbp(plan.priceGbp / plan.mealCount)} a meal
                   </span>
                 </div>
               </button>
@@ -485,52 +491,53 @@ export default function MenuBrowser({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span>
-                    <span className="font-medium text-terracotta">{meal.date}</span>{" "}
+                    <span className="font-medium text-terracotta-dark">
+                      {formatDayTab(meal.date)}
+                    </span>{" "}
                     — {dishName(meal.dishId)}
                   </span>
                   <button
                     type="button"
                     onClick={() => removeMeal(i)}
-                    className="text-espresso/70 hover:text-terracotta"
-                    aria-label={`Remove ${dishName(meal.dishId)} on ${meal.date}`}
+                    className="-my-1 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-espresso/70 hover:bg-cream-dim hover:text-terracotta-dark"
+                    aria-label={`Remove ${dishName(meal.dishId)} on ${formatDayTab(meal.date)}`}
                   >
-                    ✕
+                    <Icon name="close" className="text-[20px]" />
                   </button>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-espresso/75">
-                  <Icon name="schedule" className="text-[14px] text-terracotta" />
-                  <div className="flex flex-wrap gap-1">
-                    {deliveryTimeSlots.map((slot) => (
-                      <button
-                        key={slot}
-                        type="button"
-                        onClick={() => updateMealTime(i, slot)}
-                        className={`rounded-full border px-2 py-0.5 text-xs transition active:scale-95 ${
-                          slot === meal.time
-                            ? "border-terracotta bg-terracotta text-white"
-                            : "border-card-border bg-white text-espresso hover:border-terracotta/50"
-                        }`}
-                      >
-                        {formatTime12h(slot)}
-                      </button>
-                    ))}
-                  </div>
-                  <span>Guaranteed {formatGuaranteeWindow(meal.time)}</span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-espresso/75">
+                  <label className="flex items-center gap-1.5">
+                    <Icon name="schedule" className="text-[16px] text-terracotta-dark" />
+                    <span className="sr-only">Delivery time for {dishName(meal.dishId)}</span>
+                    <select
+                      value={meal.time}
+                      onChange={(e) => updateMealTime(i, e.target.value)}
+                      className="min-h-11 rounded-lg border border-card-border bg-white px-3 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                    >
+                      {deliveryTimeSlots.map((slot) => (
+                        <option key={slot} value={slot}>
+                          {formatTime12h(slot)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <span>Arrives {formatGuaranteeWindow(meal.time)}</span>
                 </div>
               </li>
             ))}
           </ul>
         )}
 
-        <div className="flex flex-wrap gap-2 border-b border-card-border pb-4">
+        <div className="-mx-6 flex gap-2 overflow-x-auto border-b border-card-border px-6 pb-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
           {eligibleDates.map((date) => {
             const count = selectedMeals.filter((m) => m.date === date).length;
             return (
               <button
                 key={date}
                 type="button"
+                aria-pressed={date === activeDate}
                 onClick={() => setActiveDate(date)}
-                className={`relative rounded-full border px-3 py-1.5 text-sm transition active:scale-95 ${
+                className={`relative min-h-11 shrink-0 whitespace-nowrap rounded-full border px-4 text-sm transition active:scale-95 ${
                   date === activeDate
                     ? "border-terracotta bg-terracotta text-white shadow-sm"
                     : "border-card-border bg-white text-espresso hover:border-terracotta/50"
@@ -551,38 +558,33 @@ export default function MenuBrowser({
           })}
         </div>
 
-        <div className="flex flex-col gap-2">
-          <span className="flex items-center gap-1.5 text-sm text-espresso/85">
-            <Icon name="schedule" className="text-[16px] text-terracotta" />
-            Delivery time for {formatDayTab(activeDate)}:
-            <span className="text-xs text-espresso/70">
-              (guaranteed {formatGuaranteeWindow(activeTime)})
-            </span>
-          </span>
-          <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-espresso/85">
+          <label htmlFor="active-delivery-time" className="flex items-center gap-1.5">
+            <Icon name="schedule" className="text-[16px] text-terracotta-dark" />
+            Delivery time for meals on {formatDayTab(activeDate)}
+          </label>
+          <select
+            id="active-delivery-time"
+            value={activeTime}
+            onChange={(e) => setActiveTime(e.target.value)}
+            className="min-h-11 rounded-lg border border-card-border bg-white px-3 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+          >
             {deliveryTimeSlots.map((slot) => (
-              <button
-                key={slot}
-                type="button"
-                onClick={() => setActiveTime(slot)}
-                className={`rounded-full border px-3 py-1 text-sm transition active:scale-95 ${
-                  slot === activeTime
-                    ? "border-terracotta bg-terracotta text-white shadow-sm"
-                    : "border-card-border bg-white text-espresso hover:border-terracotta/50"
-                }`}
-              >
+              <option key={slot} value={slot}>
                 {formatTime12h(slot)}
-              </button>
+              </option>
             ))}
-          </div>
+          </select>
+          <span className="text-espresso/70">Arrives {formatGuaranteeWindow(activeTime)}</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="-mx-6 flex gap-2 overflow-x-auto px-6 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
             <button
               type="button"
+              aria-pressed={categoryFilter === "all"}
               onClick={() => setCategoryFilter("all")}
-              className={`rounded-full border px-3 py-1 text-sm transition active:scale-95 ${
+              className={`min-h-11 shrink-0 whitespace-nowrap rounded-full border px-4 text-sm transition active:scale-95 ${
                 categoryFilter === "all"
                   ? "border-sage bg-sage text-white"
                   : "border-card-border bg-white text-espresso hover:border-sage/50"
@@ -594,8 +596,9 @@ export default function MenuBrowser({
               <button
                 key={cat}
                 type="button"
+                aria-pressed={categoryFilter === cat}
                 onClick={() => setCategoryFilter(cat)}
-                className={`rounded-full border px-3 py-1 text-sm transition active:scale-95 ${
+                className={`min-h-11 shrink-0 whitespace-nowrap rounded-full border px-4 text-sm transition active:scale-95 ${
                   categoryFilter === cat
                     ? "border-sage bg-sage text-white"
                     : "border-card-border bg-white text-espresso hover:border-sage/50"
@@ -606,13 +609,25 @@ export default function MenuBrowser({
             ))}
           </div>
           <input
-            type="text"
-            placeholder="Search dishes..."
+            type="search"
+            aria-label="Search dishes"
+            enterKeyHint="search"
+            placeholder="Search dishes…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="ml-auto rounded-full border border-card-border bg-white px-4 py-1.5 text-sm text-espresso placeholder:text-espresso/60 focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+            className="min-h-11 w-full rounded-full border border-card-border bg-white px-4 text-base sm:ml-auto sm:w-64 text-espresso placeholder:text-espresso/60 focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
           />
         </div>
+
+        {!allowExtraMeals && mealCount > 0 && selectedMeals.length >= mealCount && (
+          <p
+            role="status"
+            className="flex items-start gap-2 rounded-xl border border-honey/60 bg-honey/15 px-4 py-3 text-sm text-espresso"
+          >
+            <Icon name="info" className="mt-0.5 shrink-0 text-[18px]" />
+            Your plan is full. Remove a meal above to swap it, or choose a bigger plan.
+          </p>
+        )}
 
         {filteredDishes.length === 0 && (
           <p className="flex items-center gap-2 rounded-xl border border-card-border bg-cream-dim/60 px-4 py-3 text-sm text-espresso/75">
@@ -651,6 +666,7 @@ export default function MenuBrowser({
                     src={dish.imageUrl}
                     alt={dish.name}
                     fill
+                    sizes="(min-width: 768px) 33vw, (min-width: 640px) 50vw, 100vw"
                     className="object-cover"
                   />
                   {dish.dietaryTag && (
@@ -692,7 +708,14 @@ export default function MenuBrowser({
           </span>
         </p>
 
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.6fr_1fr]">
+        <form
+          id="checkout-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (canCheckout && !isSubmitting) handleCheckout();
+          }}
+          className="grid grid-cols-1 gap-8 lg:grid-cols-[1.6fr_1fr]"
+        >
           <div
             className="grid grid-cols-1 gap-3 sm:grid-cols-2"
             onFocus={handleDetailsFocus}
@@ -703,7 +726,10 @@ export default function MenuBrowser({
                 type="text"
                 value={contactName}
                 onChange={(e) => setContactName(e.target.value)}
-                className="rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                autoComplete="name"
+                autoCapitalize="words"
+                enterKeyHint="next"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
                 required
               />
             </label>
@@ -713,7 +739,10 @@ export default function MenuBrowser({
                 type="tel"
                 value={contactPhone}
                 onChange={(e) => setContactPhone(e.target.value)}
-                className="rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                autoComplete="tel"
+                inputMode="tel"
+                enterKeyHint="next"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
                 required
               />
             </label>
@@ -723,7 +752,12 @@ export default function MenuBrowser({
                 type="email"
                 value={contactEmail}
                 onChange={(e) => setContactEmail(e.target.value)}
-                className="rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                autoComplete="email"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="next"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
                 required
               />
             </label>
@@ -733,7 +767,9 @@ export default function MenuBrowser({
                 type="text"
                 value={addressLine1}
                 onChange={(e) => setAddressLine1(e.target.value)}
-                className="rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                autoComplete="address-line1"
+                enterKeyHint="next"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
                 required
               />
             </label>
@@ -743,7 +779,9 @@ export default function MenuBrowser({
                 type="text"
                 value={addressLine2}
                 onChange={(e) => setAddressLine2(e.target.value)}
-                className="rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                autoComplete="address-line2"
+                enterKeyHint="next"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
               />
             </label>
             <label className="flex flex-col gap-1 text-sm text-espresso">
@@ -752,7 +790,9 @@ export default function MenuBrowser({
                 type="text"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                className="rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                autoComplete="address-level2"
+                enterKeyHint="next"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
                 required
               />
             </label>
@@ -762,7 +802,10 @@ export default function MenuBrowser({
                 type="text"
                 value={postcode}
                 onChange={(e) => setPostcode(e.target.value)}
-                className="rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                autoComplete="postal-code"
+                autoCapitalize="characters"
+                enterKeyHint="next"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
                 required
               />
             </label>
@@ -771,7 +814,7 @@ export default function MenuBrowser({
               <textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+                className="min-h-11 rounded-lg border border-card-border bg-cream-dim px-3 py-2 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
                 rows={2}
                 maxLength={1000}
                 placeholder="e.g. nut allergy, no dairy, leave at the door…"
@@ -795,7 +838,7 @@ export default function MenuBrowser({
                       setPaymentMethod("stripe");
                       track("order-payment-method", { method: "stripe" });
                     }}
-                    className="accent-terracotta"
+                    className="h-5 w-5 accent-terracotta"
                   />
                   <Icon name="credit_card" className="text-[18px] text-terracotta" />
                   <span>
@@ -820,7 +863,7 @@ export default function MenuBrowser({
                       setPaymentMethod("cash");
                       track("order-payment-method", { method: "cash" });
                     }}
-                    className="accent-terracotta"
+                    className="h-5 w-5 accent-terracotta"
                   />
                   <Icon name="payments" className="text-[18px] text-terracotta" />
                   Cash on delivery
@@ -879,9 +922,8 @@ export default function MenuBrowser({
             )}
 
             <button
-              type="button"
+              type="submit"
               disabled={!canCheckout || isSubmitting}
-              onClick={handleCheckout}
               className={`flex w-full items-center justify-center gap-2 rounded-full px-6 py-3 font-semibold text-white shadow-md transition active:scale-[0.98] ${
                 canCheckout && !isSubmitting
                   ? "bg-terracotta hover:bg-terracotta-dark hover:shadow-lg"
@@ -900,7 +942,9 @@ export default function MenuBrowser({
 
             <p className="flex items-center gap-1.5 text-xs text-espresso/70">
               <Icon name="lock" className="text-[14px]" />
-              Secure checkout, encrypted end-to-end.
+              {paymentMethod === "cash"
+                ? "Pay the driver in cash when your meals arrive."
+                : "Card payments are handled securely by Stripe."}
             </p>
 
             <div className="flex flex-col gap-1.5 border-t border-card-border pt-3">
@@ -931,21 +975,24 @@ export default function MenuBrowser({
               </div>
             </div>
           </div>
-        </div>
+        </form>
       </section>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-card-border bg-white/95 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3">
-          <div className="flex flex-col leading-tight">
-            <span className="text-sm font-medium text-espresso">
+      <div
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-card-border bg-white/95 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] backdrop-blur-sm"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 flex-col leading-tight">
+            <span className="truncate text-sm font-medium text-espresso">
               {selectedPlan
                 ? allowExtraMeals
-                  ? `${selectedMeals.length} meal${selectedMeals.length === 1 ? "" : "s"} selected (min ${mealCount})`
-                  : `${selectedMeals.length} of ${mealCount} meals selected`
-                : "Choose a plan to get started"}
+                  ? `${selectedMeals.length} meal${selectedMeals.length === 1 ? "" : "s"} (min ${mealCount})`
+                  : `${selectedMeals.length} of ${mealCount} meal${mealCount === 1 ? "" : "s"}`
+                : "Choose a plan"}
             </span>
             {selectedPlan && (
-              <span className="text-sm font-semibold text-terracotta">
+              <span className="text-base font-semibold text-terracotta-dark">
                 {formatGbp(totalPriceGbp)}
               </span>
             )}
@@ -963,13 +1010,13 @@ export default function MenuBrowser({
                 });
               }
             }}
-            className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-md transition active:scale-[0.98] ${
+            className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-5 text-sm font-semibold shadow-md transition active:scale-[0.98] ${
               (canCheckout || canScrollToCheckoutForm) && !isSubmitting
-                ? "bg-terracotta hover:bg-terracotta-dark"
-                : "cursor-not-allowed bg-card-border text-espresso/60 shadow-none"
+                ? "bg-terracotta-dark text-white"
+                : "cursor-not-allowed bg-card-border text-espresso/70 shadow-none"
             }`}
           >
-            <Icon name="lock" className="text-[16px]" />
+            {canCheckout && <Icon name="lock" className="text-[16px]" />}
             {isSubmitting
               ? paymentMethod === "cash"
                 ? "Placing order…"
@@ -979,8 +1026,10 @@ export default function MenuBrowser({
                   ? "Place order"
                   : `Pay ${formatGbp(totalPriceGbp)}`
                 : canScrollToCheckoutForm
-                  ? "Continue to checkout ↓"
-                  : nextStepMessage ?? "Continue"}
+                  ? "Your details ↓"
+                  : !selectedPlan
+                    ? "Choose a plan"
+                    : `Pick ${mealCount - selectedMeals.length} more`}
           </button>
         </div>
       </div>
