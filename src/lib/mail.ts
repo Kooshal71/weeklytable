@@ -6,6 +6,7 @@ type OrderForEmail = {
   paymentMethod: "stripe" | "cash";
   planLabelSnapshot: string;
   planPriceGbpSnapshot: number;
+  discountGbp: number;
   contactName: string;
   contactEmail: string;
   addressLine1: string;
@@ -92,7 +93,7 @@ function buildEmailHtml(order: OrderForEmail): string {
 <div style="font-family:Georgia,serif;max-width:560px;margin:0 auto;background:#FBF7EE;padding:32px;color:#2B2421;">
   <p style="color:#B04E2A;font-weight:600;margin:0 0 4px;">Weekly Table</p>
   <h1 style="font-size:22px;margin:0 0 16px;">Thanks, ${escapeHtml(order.contactName.split(" ")[0])} — your order is confirmed</h1>
-  <p style="margin:0 0 16px;"><strong>${escapeHtml(order.planLabelSnapshot)}</strong> (£${(order.planPriceGbpSnapshot / 100).toFixed(2)})</p>
+  <p style="margin:0 0 16px;"><strong>${escapeHtml(order.planLabelSnapshot)}</strong> (£${(order.planPriceGbpSnapshot / 100).toFixed(2)}${order.discountGbp > 0 ? `, including £${(order.discountGbp / 100).toFixed(2)} first-order discount` : ""})</p>
   <ul style="list-style:none;padding:0;margin:0 0 16px;">${mealsHtml}</ul>
   <p style="margin:0 0 16px;"><strong>Delivering to:</strong> ${escapeHtml(formatDeliveryAddress(order))}</p>
   ${notesHtml}

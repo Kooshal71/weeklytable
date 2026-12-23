@@ -21,6 +21,13 @@ import type { Category, DietaryTag } from "@/generated/prisma/enums";
 import { Icon } from "@/components/Icon";
 import { track } from "@/lib/analytics";
 import {
+  FIRST_ORDER_DISCOUNT_PERCENT,
+  FIRST_ORDER_OFFER_TERMS,
+  firstOrderDiscountGbp,
+  normalizeAddress,
+  normalizePhone,
+} from "@/lib/promo";
+import {
   SUPPORT_PHONE_DISPLAY,
   SUPPORT_PHONE_TEL,
   SUPPORT_PHONE_WHATSAPP,
@@ -147,6 +154,7 @@ export default function MenuBrowser({
   initialDishId = null,
   initialDay = null,
   checkoutCancelled = false,
+  firstOrderOfferActive = false,
 }: {
   dishes: DishView[];
   plans: PlanView[];
@@ -157,6 +165,8 @@ export default function MenuBrowser({
   initialDay?: WeekdayName | null;
   /** Back from Stripe's Cancel button (?checkout=cancelled). */
   checkoutCancelled?: boolean;
+  /** Whether the first-order discount is running (decided on the server). */
+  firstOrderOfferActive?: boolean;
 }) {
   const eligibleDates = useMemo(
     () => getEligibleWindow(cutoffConfig),
@@ -283,11 +293,20 @@ export default function MenuBrowser({
   const pricePerMealGbp = selectedPlan
     ? Math.round(selectedPlan.priceGbp / selectedPlan.mealCount)
     : 0;
-  const totalPriceGbp = selectedPlan
+  const fullPriceGbp = selectedPlan
     ? allowExtraMeals
       ? pricePerMealGbp * selectedMeals.length
       : selectedPlan.priceGbp
     : 0;
+  // The first-order discount is assumed until the server says this
+  // household can't have it (address or phone already used, or not a UK
+  // mobile; it answers at checkout with a 409). After that the full price
+  // shows for that phone and address.
+  const householdKey = `${normalizePhone(contactPhone)}|${normalizeAddress(addressLine1, addressLine2, postcode)}`;
+  const [discountRefusedFor, setDiscountRefusedFor] = useState<string | null>(null);
+  const discountApplies = firstOrderOfferActive && discountRefusedFor !== householdKey;
+  const discountGbp = discountApplies ? firstOrderDiscountGbp(fullPriceGbp) : 0;
+  const totalPriceGbp = fullPriceGbp - discountGbp;
 
   // The 3-meal plan is the natural middle option to steer customers toward;
   // fall back to the middle tier by position if that exact size isn't offered.
@@ -544,10 +563,21 @@ export default function MenuBrowser({
           postcode,
           notes: notes.trim() === "" ? undefined : notes.trim(),
           paymentMethod,
+          expectedTotalGbp: totalPriceGbp,
         }),
       });
 
       const data = await res.json();
+
+      if (res.status === 409 && typeof data.totalGbp === "number") {
+        // The price we showed was wrong (normally: this number has had the
+        // first-order discount already). Show the real one and let them
+        // press pay again.
+        setDiscountRefusedFor(data.discountGbp === 0 ? householdKey : null);
+        setSubmitError(data.error ?? "Your total has changed. Press pay again to continue.");
+        setIsSubmitting(false);
+        return;
+      }
 
       if (!res.ok) {
         track("order-checkout-error", {
@@ -1137,6 +1167,20 @@ export default function MenuBrowser({
                       : `${selectedMeals.length} of ${mealCount}`}
                   </dd>
                 </div>
+                {discountGbp > 0 && (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <dt className="text-espresso/75">Subtotal</dt>
+                      <dd className="font-medium text-espresso">{formatGbp(fullPriceGbp)}</dd>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <dt className="text-sage">
+                        First order {FIRST_ORDER_DISCOUNT_PERCENT}% off (one per household)
+                      </dt>
+                      <dd className="font-medium text-sage">−{formatGbp(discountGbp)}</dd>
+                    </div>
+                  </>
+                )}
                 <div className="flex items-center justify-between border-t border-card-border pt-2">
                   <dt className="font-semibold text-espresso">Total</dt>
                   <dd className="font-semibold text-terracotta">
@@ -1147,6 +1191,13 @@ export default function MenuBrowser({
             ) : (
               <p className="text-sm text-espresso/75">
                 Choose a plan above to see your order summary.
+              </p>
+            )}
+
+            {firstOrderOfferActive && (
+              <p className="flex items-start gap-1.5 text-xs text-espresso/70">
+                <Icon name="sell" className="mt-px shrink-0 text-[14px]" />
+                {FIRST_ORDER_OFFER_TERMS}
               </p>
             )}
 

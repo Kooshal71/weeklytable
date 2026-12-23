@@ -135,7 +135,8 @@ export default async function AdminOrdersPage({
                 </td>
                 <td className="py-2 pr-4">{dates.join(", ")}</td>
                 <td className="py-2 pr-4">
-                  {order.planLabelSnapshot} ({formatGbp(order.planPriceGbpSnapshot)})
+                  {order.planLabelSnapshot} ({formatGbp(order.planPriceGbpSnapshot)}
+            {order.discountGbp > 0 && `, ${formatGbp(order.discountGbp)} first-order discount`})
                 </td>
                 <td className="py-2 pr-4">
                   {order.paymentMethod === "cash" ? "Cash" : "Card"}
