@@ -5,7 +5,7 @@ import { stripe } from "@/lib/stripe";
 import { isDeliveryDateEligible, getWeekday } from "@/lib/cutoff";
 import { isDeliveryTimeValid } from "@/lib/deliveryTime";
 import { sendOrderConfirmationEmail } from "@/lib/mail";
-import { UK_POSTCODE_RE } from "@/lib/address";
+import { UK_POSTCODE_RE, isDeliverablePostcode, outsideDeliveryAreaMessage } from "@/lib/address";
 import {
   FIRST_ORDER_DISCOUNT_PERCENT,
   firstOrderDiscountGbp,
@@ -122,6 +122,9 @@ export async function POST(req: NextRequest) {
   }
   if (typeof rawPostcode !== "string" || !UK_POSTCODE_RE.test(rawPostcode.trim())) {
     return badRequest("Please enter a full UK postcode, for example SS1 1AA.");
+  }
+  if (!isDeliverablePostcode(rawPostcode)) {
+    return badRequest(outsideDeliveryAreaMessage(rawPostcode));
   }
   const postcode = rawPostcode.trim().toUpperCase();
   if (

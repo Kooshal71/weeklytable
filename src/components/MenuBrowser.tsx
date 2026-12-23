@@ -15,7 +15,7 @@ import {
   type DeliveryWindowConfigLike,
 } from "@/lib/deliveryTime";
 import { CATEGORY_LABELS, DIETARY_TAG_LABELS } from "@/lib/dishOptions";
-import { UK_POSTCODE_RE } from "@/lib/address";
+import { UK_POSTCODE_RE, isDeliverablePostcode, outsideDeliveryAreaMessage } from "@/lib/address";
 import { ORDER_DRAFT_KEY, clearOrderDraft } from "@/lib/orderDraft";
 import type { Category, DietaryTag } from "@/generated/prisma/enums";
 import { Icon } from "@/components/Icon";
@@ -420,6 +420,8 @@ export default function MenuBrowser({
       postcode.trim() === ""
         ? "Please enter your postcode."
         : "Please enter a full UK postcode, for example SS1 1AA.";
+  } else if (!isDeliverablePostcode(postcode)) {
+    fieldErrors.postcode = outsideDeliveryAreaMessage(postcode);
   }
   const hasContactDetails = FIELD_ORDER.every((k) => !fieldErrors[k]);
   const visibleError = (k: FieldKey) => (touched[k] ? fieldErrors[k] : undefined);
@@ -759,7 +761,45 @@ export default function MenuBrowser({
           </ul>
         )}
 
-        <div className="-mx-6 flex gap-2 overflow-x-auto border-b border-card-border px-6 pb-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+        {/* Phones: day and category open the phone's own scrolling picker,
+            like the delivery time. Bigger screens keep the chips below. */}
+        <div className="grid grid-cols-2 gap-3 border-b border-card-border pb-4 sm:hidden">
+          <label className="flex flex-col gap-1 text-sm font-medium text-espresso">
+            Delivery day
+            <select
+              value={activeDate}
+              onChange={(e) => setActiveDate(e.target.value)}
+              className="w-full min-h-11 rounded-lg border border-card-border bg-white px-3 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+            >
+              {eligibleDates.map((date) => {
+                const count = selectedMeals.filter((m) => m.date === date).length;
+                return (
+                  <option key={date} value={date}>
+                    {formatDayTab(date)}
+                    {count > 0 ? ` · ${count} chosen` : ""}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm font-medium text-espresso">
+            Category
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value as Category | "all")}
+              className="w-full min-h-11 rounded-lg border border-card-border bg-white px-3 text-base text-espresso focus:border-terracotta focus:outline-none focus:ring-2 focus:ring-terracotta/20"
+            >
+              <option value="all">All dishes</option>
+              {categories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {CATEGORY_LABELS[cat]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="hidden gap-2 border-b border-card-border pb-4 sm:flex sm:flex-wrap">
           {eligibleDates.map((date) => {
             const count = selectedMeals.filter((m) => m.date === date).length;
             return (
@@ -810,7 +850,7 @@ export default function MenuBrowser({
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="-mx-6 flex gap-2 overflow-x-auto px-6 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+          <div className="hidden gap-2 sm:flex sm:flex-wrap">
             <button
               type="button"
               aria-pressed={categoryFilter === "all"}
