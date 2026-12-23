@@ -78,8 +78,10 @@ export default async function OrderPage({
             <Icon name="sell" className="shrink-0 text-[20px] text-sage" />
             <span>
               <strong className="font-semibold">25% off your first order</strong>, taken
-              off automatically at checkout. New customers only, one per phone
-              number. Ends 28 February 2027.
+              off automatically at checkout. One per household: each address
+              and each mobile number can use it once, so a second order to the
+              same address is full price, even from a different phone. Ends 28
+              February 2027.
             </span>
           </p>
         )}

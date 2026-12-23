@@ -1,6 +1,7 @@
 // First-order discount: a percentage off a customer's first order, limited
-// to one per phone number (members of the same household ordering on their
-// own numbers each get it). Pure helpers only — safe to import from client
+// to one per household: an address that has had it can't have it again,
+// even from a different phone, and nor can a phone number at a new address.
+// (The owner chose this; the wording below says so up front.) Pure helpers only — safe to import from client
 // components. The authoritative eligibility check is in api/orders/route.ts.
 
 export const FIRST_ORDER_DISCOUNT_PERCENT = 25;
@@ -9,7 +10,7 @@ export const FIRST_ORDER_DISCOUNT_PERCENT = 25;
 export const FIRST_ORDER_OFFER_LAST_DAY = "2027-02-28";
 
 export const FIRST_ORDER_OFFER_TERMS =
-  "25% off your first order. New customers only, one per phone number. Ends 28 February 2027.";
+  "25% off your first order. One per household: each address and each mobile number can use it once. Ends 28 February 2027.";
 
 function londonDate(now: Date): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -46,4 +47,18 @@ export function normalizePhone(raw: string): string {
 export function isPlausiblePhone(raw: string): boolean {
   const digits = normalizePhone(raw);
   return digits.length >= 10 && digits.length <= 15;
+}
+
+// Canonical form of a delivery address, so "10 High Street" and "10 high
+// st." at the same postcode match, while "Flat 2, 10 High St" and "Flat 3,
+// 10 High St" don't. It's the postcode plus every house/flat number in the
+// address lines (e.g. "SS11AA|2-10"); addresses with no numbers at all
+// ("Rose Cottage") use their letters instead. Must stay in step with the
+// backfill in the add_first_order_discount migration.
+export function normalizeAddress(addressLine1: string, addressLine2: string | null | undefined, postcode: string): string {
+  const pc = postcode.replace(/\s+/g, "").toUpperCase();
+  const lines = `${addressLine1} ${addressLine2 ?? ""}`.toLowerCase();
+  const numbers = (lines.match(/\d+[a-z]?\b/g) ?? []).sort();
+  if (numbers.length > 0) return `${pc}|${numbers.join("-")}`;
+  return `${pc}|${lines.replace(/[^a-z]/g, "")}`;
 }

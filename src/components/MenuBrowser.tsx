@@ -22,6 +22,7 @@ import {
   FIRST_ORDER_DISCOUNT_PERCENT,
   FIRST_ORDER_OFFER_TERMS,
   firstOrderDiscountGbp,
+  normalizeAddress,
   normalizePhone,
 } from "@/lib/promo";
 import {
@@ -160,13 +161,13 @@ export default function MenuBrowser({
       ? pricePerMealGbp * selectedMeals.length
       : selectedPlan.priceGbp
     : 0;
-  // The first-order discount is assumed until the server says this phone
-  // number has already had it (it answers that at checkout, with a 409),
-  // after which the full price shows for that number.
-  const [discountUsedPhone, setDiscountUsedPhone] = useState<string | null>(null);
-  const discountApplies =
-    firstOrderOfferActive &&
-    (discountUsedPhone === null || discountUsedPhone !== normalizePhone(contactPhone));
+  // The first-order discount is assumed until the server says this
+  // household can't have it (address or phone already used, or not a UK
+  // mobile; it answers at checkout with a 409). After that the full price
+  // shows for that phone and address.
+  const householdKey = `${normalizePhone(contactPhone)}|${normalizeAddress(addressLine1, addressLine2, postcode)}`;
+  const [discountRefusedFor, setDiscountRefusedFor] = useState<string | null>(null);
+  const discountApplies = firstOrderOfferActive && discountRefusedFor !== householdKey;
   const discountGbp = discountApplies ? firstOrderDiscountGbp(fullPriceGbp) : 0;
   const totalPriceGbp = fullPriceGbp - discountGbp;
 
@@ -389,7 +390,7 @@ export default function MenuBrowser({
         // The price we showed was wrong (normally: this number has had the
         // first-order discount already). Show the real one and let them
         // press pay again.
-        setDiscountUsedPhone(data.discountGbp === 0 ? normalizePhone(contactPhone) : null);
+        setDiscountRefusedFor(data.discountGbp === 0 ? householdKey : null);
         setSubmitError(data.error ?? "Your total has changed. Press pay again to continue.");
         setIsSubmitting(false);
         return;
@@ -885,7 +886,7 @@ export default function MenuBrowser({
                     </div>
                     <div className="flex items-center justify-between">
                       <dt className="text-sage">
-                        First order {FIRST_ORDER_DISCOUNT_PERCENT}% off
+                        First order {FIRST_ORDER_DISCOUNT_PERCENT}% off (one per household)
                       </dt>
                       <dd className="font-medium text-sage">−{formatGbp(discountGbp)}</dd>
                     </div>

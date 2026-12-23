@@ -149,16 +149,19 @@ model Order {
   planLabelSnapshot    String
   planPriceGbpSnapshot Int
 
-  contactName     String
-  contactPhone    String
+  contactName       String
+  contactPhone      String
   // contactPhone normalised (see normalizePhone in lib/promo.ts) — the key
   // the first-order discount is limited by.
-  contactPhoneKey String  @default("")
-  contactEmail    String
-  addressLine1    String
-  addressLine2    String?
-  city            String
-  postcode        String
+  contactPhoneKey   String  @default("")
+  contactEmail      String
+  addressLine1      String
+  addressLine2      String?
+  city              String
+  postcode          String
+  // The delivery address normalised (see normalizeAddress in lib/promo.ts):
+  // the first-order discount is also one per address (one per household).
+  contactAddressKey String  @default("")
 
   // Free-text, whole-order notes (e.g. dietary restrictions) captured once
   // at checkout — not per-meal.
@@ -187,6 +190,7 @@ model Order {
 
   @@index([status])
   @@index([contactPhoneKey])
+  @@index([contactAddressKey])
 }
 
 model OrderItem {

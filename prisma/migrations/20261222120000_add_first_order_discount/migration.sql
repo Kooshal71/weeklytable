@@ -13,3 +13,16 @@ UPDATE "Order" SET "contactPhoneKey" = '0' || regexp_replace(substring("contactP
 
 -- CreateIndex
 CREATE INDEX "Order_contactPhoneKey_idx" ON "Order"("contactPhoneKey");
+
+
+-- One discount per household: normalised delivery address (postcode plus
+-- every house/flat number in the address lines, or the letters when there
+-- are no numbers). Must match normalizeAddress() in src/lib/promo.ts.
+ALTER TABLE "Order" ADD COLUMN "contactAddressKey" TEXT NOT NULL DEFAULT '';
+UPDATE "Order" SET "contactAddressKey" =
+  upper(regexp_replace("postcode", '\s+', '', 'g')) || '|' || COALESCE(
+    (SELECT string_agg(m[1], '-' ORDER BY m[1] COLLATE "C")
+       FROM regexp_matches(lower("addressLine1" || ' ' || coalesce("addressLine2", '')), '(\d+[a-z]?)\M', 'g') AS m),
+    regexp_replace(lower("addressLine1" || ' ' || coalesce("addressLine2", '')), '[^a-z]', '', 'g')
+  );
+CREATE INDEX "Order_contactAddressKey_idx" ON "Order"("contactAddressKey");

@@ -11,8 +11,10 @@ import {
   firstOrderDiscountGbp,
   isFirstOrderOfferActive,
   isPlausiblePhone,
+  normalizeAddress,
   normalizePhone,
 } from "@/lib/promo";
+import { addressHasOrdered, isUkMobileKey, phoneHasOrdered } from "@/lib/firstOrder";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -192,23 +194,19 @@ export async function POST(req: NextRequest) {
     ? pricePerMealGbp * items.length
     : plan.priceGbp;
 
-  // First-order discount: once per phone number. A number counts as used
-  // once it's on an order that went through — paid or fulfilled, or a cash
-  // order that hasn't been cancelled (cash stays pending_payment until it's
-  // collected). Abandoned card checkouts don't use it up.
+  // First-order discount: one per household. Neither the delivery address
+  // nor the phone number may have had it before, and the phone must be a
+  // real-looking UK mobile (see src/lib/firstOrder.ts).
+  const contactAddressKey = normalizeAddress(addressLine1, addressLine2, postcode);
   let discountGbp = 0;
+  let noDiscountReason: "address_used" | "phone_used" | "not_uk_mobile" | null = null;
   if (isFirstOrderOfferActive()) {
-    const previousOrder = await prisma.order.findFirst({
-      where: {
-        contactPhoneKey,
-        OR: [
-          { status: { in: ["paid", "fulfilled"] } },
-          { paymentMethod: "cash", status: "pending_payment" },
-        ],
-      },
-      select: { id: true },
-    });
-    if (!previousOrder) discountGbp = firstOrderDiscountGbp(fullPriceGbp);
+    if (await addressHasOrdered(contactAddressKey)) noDiscountReason = "address_used";
+    else if (await phoneHasOrdered(contactPhoneKey)) noDiscountReason = "phone_used";
+    else if (!isUkMobileKey(contactPhoneKey)) noDiscountReason = "not_uk_mobile";
+  }
+  if (isFirstOrderOfferActive() && noDiscountReason === null) {
+    discountGbp = firstOrderDiscountGbp(fullPriceGbp);
   }
   const totalPriceGbp = fullPriceGbp - discountGbp;
 
@@ -216,15 +214,17 @@ export async function POST(req: NextRequest) {
   // applies. If it showed something else, stop and tell the customer the
   // real total rather than charging an amount they didn't see.
   if (typeof expectedTotalGbp === "number" && expectedTotalGbp !== totalPriceGbp) {
+    let error = `Your total is £${(totalPriceGbp / 100).toFixed(2)}. Press pay again to continue.`;
+    const total = `£${(totalPriceGbp / 100).toFixed(2)}`;
+    if (noDiscountReason === "address_used") {
+      error = `The first-order discount is one per household, and this address has already used it, so your total is ${total}. Press pay again to continue.`;
+    } else if (noDiscountReason === "phone_used") {
+      error = `This mobile number has already used the first-order discount, so your total is ${total}. Press pay again to continue.`;
+    } else if (noDiscountReason === "not_uk_mobile") {
+      error = `The first-order discount needs a valid UK mobile number, so your total is ${total}. Check the number, or press pay again to continue at this price.`;
+    }
     return NextResponse.json(
-      {
-        error:
-          discountGbp === 0
-            ? `This phone number has already had the first-order discount, so your total is £${(totalPriceGbp / 100).toFixed(2)}. Press pay again to continue.`
-            : `Your total is £${(totalPriceGbp / 100).toFixed(2)}. Press pay again to continue.`,
-        totalGbp: totalPriceGbp,
-        discountGbp,
-      },
+      { error, totalGbp: totalPriceGbp, discountGbp, noDiscountReason },
       { status: 409 },
     );
   }
@@ -271,6 +271,7 @@ export async function POST(req: NextRequest) {
         contactName,
         contactPhone,
         contactPhoneKey,
+        contactAddressKey,
         contactEmail,
         addressLine1,
         addressLine2,
@@ -378,6 +379,7 @@ export async function POST(req: NextRequest) {
       contactName,
       contactPhone,
       contactPhoneKey,
+      contactAddressKey,
       contactEmail,
       addressLine1,
       addressLine2,
