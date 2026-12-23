@@ -37,3 +37,8 @@ next-env.d.ts
 
 # Local Netlify folder
 .netlify
+
+# Regression pack output
+/e2e/.auth/
+/e2e-report/
+/e2e-results/

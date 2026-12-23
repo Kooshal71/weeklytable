@@ -8,7 +8,12 @@
     "start": "next start",
     "lint": "eslint .",
     "postinstall": "prisma generate",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "test": "playwright test",
+    "test:logic": "playwright test --project=logic",
+    "test:laptop": "playwright test --project=laptop",
+    "test:mobile": "playwright test --project=mobile",
+    "test:report": "playwright show-report e2e-report"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.0",
@@ -23,6 +28,7 @@
     "stripe": "^22.6.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^20.14.15",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.0.0",
