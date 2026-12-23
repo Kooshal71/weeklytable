@@ -85,6 +85,7 @@ Each case below lists L (laptop) and P (phone): ✓ means automated on that size
 | REG-ORDER-09 | Details survive a reload; coming back from a cancelled card payment shows "Payment cancelled, and you haven't been charged" with the order still filled in | ✓ | ✓ |
 | REG-ORDER-10 | Card is the default payment; cash on delivery is offered | ✓ | ✓ |
 | REG-ORDER-11 | Postcodes outside the delivery area (SS11, SS8) get "Sorry, we don't deliver to SS11 yet. We deliver to postcodes SS0 to SS7 and SS9." under the postcode, before paying; SS0 is accepted | ✓ | ✓ |
+| REG-ORDER-12 | With a postcode error, none of the pay buttons (cash, card, or the sticky bar) sends the order or opens Stripe; each one takes the customer to the postcode. No order is saved. Fixing the postcode lets them pay | ✓ | ✓ |
 | REG-REV-02 | Review strip shows (compact) under the header once 3 reviews are approved | ✓ | ✓ |
 
 ### First-order discount (on the order page)

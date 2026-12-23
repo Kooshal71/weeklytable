@@ -1,6 +1,7 @@
 // REG-ORDER (see docs/REGRESSION.md)
 import { test, expect, expectNoSidewaysScroll } from "../support/fixtures";
 import { testHousehold } from "../support/data";
+import { sql } from "../support/db";
 import { choosePlanAndMeals, dishCards, fillDetails, placeOrderButton, smallestPlan } from "../support/order";
 
 const mealsSection = (page: import("@playwright/test").Page) =>
@@ -141,4 +142,42 @@ test("REG-ORDER-11 postcodes outside the delivery area are refused before paying
   await page.getByLabel("Postcode").fill("SS0 7AA");
   await page.getByLabel("Postcode").blur();
   await expect(page.getByText(/we don't deliver to/)).toHaveCount(0);
+});
+
+test("REG-ORDER-12 with a postcode error no pay button sends the order, card or cash", async ({ page }) => {
+  const orderRequests: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/orders") || r.url().includes("stripe.com")) orderRequests.push(r.url());
+  });
+  const household = { ...testHousehold(), postcode: "SS14 1AA" };
+  await choosePlanAndMeals(page);
+  await fillDetails(page, household);
+  const areaError = page.getByText(/we don't deliver to SS14/);
+  await expect(areaError).toBeVisible();
+
+  // Cash: the main button only points at the postcode.
+  await placeOrderButton(page).click();
+  await expect(page.getByLabel("Postcode")).toBeFocused();
+
+  // Card: same.
+  await page.getByLabel("Pay by card now").check();
+  await page.getByRole("button", { name: /^Pay £/ }).first().click();
+  await expect(page.getByLabel("Postcode")).toBeFocused();
+
+  // The sticky bar at the bottom of the screen can't pay either.
+  const sticky = page.getByRole("button", { name: "Your details ↓" });
+  await expect(sticky).toBeVisible();
+  await sticky.click();
+
+  await page.waitForTimeout(1000);
+  await expect(page).toHaveURL(/\/order/);
+  expect(orderRequests).toEqual([]);
+  const rows = await sql(`select id from "Order" where "contactEmail" = $1`, [household.email]);
+  expect(rows).toHaveLength(0);
+
+  // Fixing the postcode makes paying possible again.
+  await page.getByLabel("Postcode").fill("SS0 7AA");
+  await page.getByLabel("Postcode").blur();
+  await expect(areaError).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Pay £/ }).last()).toBeEnabled();
 });
