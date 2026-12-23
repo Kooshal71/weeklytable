@@ -8,6 +8,17 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      // Review strip: two identical lists side by side, slid by one list's
+      // width, so the loop has no visible jump.
+      keyframes: {
+        marquee: {
+          from: { transform: "translateX(0)" },
+          to: { transform: "translateX(-50%)" },
+        },
+      },
+      animation: {
+        marquee: "marquee 60s linear infinite",
+      },
       colors: {
         cream: "#FBF7EE",
         "cream-dim": "#F4EFE6",

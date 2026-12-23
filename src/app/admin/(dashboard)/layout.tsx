@@ -20,6 +20,7 @@ export default async function AdminDashboardLayout({
       ? [
           { href: "/admin/dishes", label: "Dishes" },
           { href: "/admin/plans", label: "Plans" },
+          { href: "/admin/feedback", label: "Feedback" },
           { href: "/admin/settings", label: "Settings" },
           { href: "/admin/users", label: "Admin users" },
         ]
