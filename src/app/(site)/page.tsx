@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
+import ReviewStrip from "@/components/reviews/ReviewStrip";
 
 const FEATURES = [
   {
@@ -93,6 +94,8 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      <ReviewStrip className="border-t border-card-border" />
 
       <section className="border-t border-card-border bg-cream-dim/40">
         <div className="mx-auto grid max-w-6xl gap-10 px-6 py-16 sm:py-20 lg:grid-cols-2 lg:items-center">

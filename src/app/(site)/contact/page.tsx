@@ -119,7 +119,7 @@ export default async function ContactPage() {
                   Delivery area
                 </h2>
                 <p className="mt-1 text-espresso/85">
-                  We currently deliver across Southend-on-Sea, 7 days a week.
+                  We deliver across Southend-on-Sea, 7 days a week, to postcodes SS0 to SS7 and SS9.
                 </p>
               </div>
             </div>

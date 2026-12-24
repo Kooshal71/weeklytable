@@ -74,7 +74,8 @@ model Dish {
   // orderable unless an admin deliberately narrows this.
   availableDays Weekday[] @default([monday, tuesday, wednesday, thursday, friday, saturday, sunday])
 
-  orderItems OrderItem[]
+  orderItems  OrderItem[]
+  foodReviews FoodReview[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -149,13 +150,19 @@ model Order {
   planLabelSnapshot    String
   planPriceGbpSnapshot Int
 
-  contactName  String
-  contactPhone String
-  contactEmail String
-  addressLine1 String
-  addressLine2 String?
-  city         String
-  postcode     String
+  contactName       String
+  contactPhone      String
+  // contactPhone normalised (see normalizePhone in lib/promo.ts) — the key
+  // the first-order discount is limited by.
+  contactPhoneKey   String  @default("")
+  contactEmail      String
+  addressLine1      String
+  addressLine2      String?
+  city              String
+  postcode          String
+  // The delivery address normalised (see normalizeAddress in lib/promo.ts):
+  // the first-order discount is also one per address (one per household).
+  contactAddressKey String  @default("")
 
   // Free-text, whole-order notes (e.g. dietary restrictions) captured once
   // at checkout — not per-meal.
@@ -167,6 +174,10 @@ model Order {
 
   status OrderStatus @default(pending_payment)
 
+  // Pence taken off by the first-order discount (0 if none).
+  // planPriceGbpSnapshot is the amount actually charged, after this.
+  discountGbp Int @default(0)
+
   // Nullable: cash orders never create a real Stripe Checkout Session.
   // Postgres allows multiple NULLs in a unique index, so this doesn't
   // collide across cash orders.
@@ -175,10 +186,20 @@ model Order {
 
   items OrderItem[]
 
+  // Private link token for /review/<token>, created when the first
+  // "How was your dinner?" email goes out.
+  reviewToken String? @unique
+
+  orderingFeedback OrderingFeedback?
+  foodReviews      FoodReview[]
+  dishSuggestions  DishSuggestion[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([status])
+  @@index([contactPhoneKey])
+  @@index([contactAddressKey])
 }
 
 model OrderItem {
@@ -204,8 +225,71 @@ model OrderItem {
   // can have some meals fulfilled and others not yet.
   fulfilled Boolean @default(false)
 
+  // When the review email covering this meal was sent (one email per
+  // order per delivery day, 30 minutes after the guaranteed window ends).
+  reviewRequestedAt DateTime?
+
+  review FoodReview?
+
   @@index([orderId])
   @@index([deliveryDate])
+}
+
+// "How easy was it to order?", asked on the confirmation page. Internal
+// only, never shown on the site.
+model OrderingFeedback {
+  id      String  @id @default(uuid())
+  orderId String  @unique
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rating  Int // 1-5
+  comment String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum ReviewStatus {
+  pending // waiting for the owner; never shown publicly
+  approved // shown in the review strip (only if consentToPublish)
+  hidden
+}
+
+// A customer's rating of one delivered meal, from the review email link.
+model FoodReview {
+  id String @id @default(uuid())
+
+  orderItemId String    @unique
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  orderId     String
+  order       Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dishId      String
+  dish        Dish      @relation(fields: [dishId], references: [id])
+
+  dishNameSnapshot String
+  rating           Int // 1-5
+  comment          String?
+
+  // First name shown in the review strip.
+  displayName      String
+  consentToPublish Boolean      @default(false)
+  status           ReviewStatus @default(pending)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([dishId])
+}
+
+// "Suggest a dish you'd like us to cook".
+model DishSuggestion {
+  id       String  @id @default(uuid())
+  orderId  String?
+  order    Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  dishName String
+  note     String?
+
+  createdAt DateTime @default(now())
 }
 
 model AdminUser {
@@ -220,5 +304,12 @@ model AdminUser {
   // actions still trace back to a named account.
   isActive Boolean @default(true)
 
+  createdAt DateTime @default(now())
+}
+
+// Customers who asked not to get "How was your dinner?" emails, by
+// lower-cased email address, so it holds for their future orders too.
+model ReviewEmailOptOut {
+  email     String   @id
   createdAt DateTime @default(now())
 }

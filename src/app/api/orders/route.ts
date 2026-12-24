@@ -5,7 +5,16 @@ import { stripe } from "@/lib/stripe";
 import { isDeliveryDateEligible, getWeekday } from "@/lib/cutoff";
 import { isDeliveryTimeValid } from "@/lib/deliveryTime";
 import { sendOrderConfirmationEmail } from "@/lib/mail";
-import { UK_POSTCODE_RE } from "@/lib/address";
+import { UK_POSTCODE_RE, isDeliverablePostcode, outsideDeliveryAreaMessage } from "@/lib/address";
+import {
+  FIRST_ORDER_DISCOUNT_PERCENT,
+  firstOrderDiscountGbp,
+  isFirstOrderOfferActive,
+  isPlausiblePhone,
+  normalizeAddress,
+  normalizePhone,
+} from "@/lib/promo";
+import { addressHasOrdered, isUkMobileKey, phoneHasOrdered } from "@/lib/firstOrder";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -52,11 +61,11 @@ export async function POST(req: NextRequest) {
   try {
     body = await req.json();
   } catch {
-    return badRequest("Invalid JSON body.");
+    return badRequest("Something went wrong sending your order. Please try again.");
   }
 
   if (typeof body !== "object" || body === null) {
-    return badRequest("Invalid request body.");
+    return badRequest("Something went wrong sending your order. Please try again.");
   }
 
   const {
@@ -71,66 +80,69 @@ export async function POST(req: NextRequest) {
     postcode: rawPostcode,
     paymentMethod: rawPaymentMethod,
     notes: rawNotes,
+    expectedTotalGbp,
   } = body as Record<string, unknown>;
 
   if (typeof planId !== "string" || planId.trim() === "") {
-    return badRequest("planId is required.");
+    return badRequest("Please choose a plan.");
   }
   const items = parseItems(rawItems);
   if (!items) {
-    return badRequest(
-      "items must be a non-empty array of { dishId, deliveryDate, deliveryTime }.",
-    );
+    return badRequest("Please choose at least one meal.");
   }
   if (!items.every((item) => DATE_RE.test(item.deliveryDate))) {
-    return badRequest("Each item's deliveryDate must be in YYYY-MM-DD format.");
+    return badRequest("One of your delivery dates wasn't recognised. Please refresh the page and try again.");
   }
   if (!items.every((item) => TIME_RE.test(item.deliveryTime))) {
-    return badRequest("Each item's deliveryTime must be in HH:MM (24h) format.");
+    return badRequest("One of your delivery times wasn't recognised. Please refresh the page and try again.");
   }
   if (typeof contactName !== "string" || contactName.trim() === "") {
-    return badRequest("contactName is required.");
+    return badRequest("Please enter your name.");
   }
-  if (typeof contactPhone !== "string" || contactPhone.trim() === "") {
-    return badRequest("contactPhone is required.");
+  if (typeof contactPhone !== "string" || !isPlausiblePhone(contactPhone)) {
+    return badRequest("Please enter a valid phone number so our driver can reach you.");
   }
+  const contactPhoneKey = normalizePhone(contactPhone);
   if (typeof contactEmail !== "string" || !EMAIL_RE.test(contactEmail)) {
-    return badRequest("contactEmail must be a valid email address.");
+    return badRequest("Please check your email address, for example name@example.com.");
   }
   if (typeof addressLine1 !== "string" || addressLine1.trim() === "") {
-    return badRequest("addressLine1 is required.");
+    return badRequest("Please enter the first line of your address.");
   }
   let addressLine2: string | null = null;
   if (rawAddressLine2 !== undefined && rawAddressLine2 !== null) {
     if (typeof rawAddressLine2 !== "string") {
-      return badRequest("addressLine2 must be a string.");
+      return badRequest("Please check the second line of your address.");
     }
     const trimmed = rawAddressLine2.trim();
     addressLine2 = trimmed === "" ? null : trimmed;
   }
   if (typeof city !== "string" || city.trim() === "") {
-    return badRequest("city is required.");
+    return badRequest("Please enter your town or city.");
   }
   if (typeof rawPostcode !== "string" || !UK_POSTCODE_RE.test(rawPostcode.trim())) {
-    return badRequest("postcode must be a valid UK postcode.");
+    return badRequest("Please enter a full UK postcode, for example SS1 1AA.");
+  }
+  if (!isDeliverablePostcode(rawPostcode)) {
+    return badRequest(outsideDeliveryAreaMessage(rawPostcode));
   }
   const postcode = rawPostcode.trim().toUpperCase();
   if (
     typeof rawPaymentMethod !== "string" ||
     !PAYMENT_METHODS.includes(rawPaymentMethod as PaymentMethodInput)
   ) {
-    return badRequest('paymentMethod must be "stripe" or "cash".');
+    return badRequest("Please choose card or cash payment.");
   }
   const paymentMethod = rawPaymentMethod as PaymentMethodInput;
 
   let notes: string | null = null;
   if (rawNotes !== undefined && rawNotes !== null) {
     if (typeof rawNotes !== "string") {
-      return badRequest("notes must be a string.");
+      return badRequest("Please check your notes.");
     }
     const trimmed = rawNotes.trim();
     if (trimmed.length > MAX_NOTES_LENGTH) {
-      return badRequest(`notes must be ${MAX_NOTES_LENGTH} characters or fewer.`);
+      return badRequest(`Please keep your notes under ${MAX_NOTES_LENGTH} characters.`);
     }
     notes = trimmed === "" ? null : trimmed;
   }
@@ -179,9 +191,44 @@ export async function POST(req: NextRequest) {
   // charge per meal at the plan's own rate — never trust a client-supplied
   // total, this is the sole source of truth for what gets charged.
   const pricePerMealGbp = Math.round(plan.priceGbp / plan.mealCount);
-  const totalPriceGbp = plan.allowExtraMeals
+  const fullPriceGbp = plan.allowExtraMeals
     ? pricePerMealGbp * items.length
     : plan.priceGbp;
+
+  // First-order discount: one per household. Neither the delivery address
+  // nor the phone number may have had it before, and the phone must be a
+  // real-looking UK mobile (see src/lib/firstOrder.ts).
+  const contactAddressKey = normalizeAddress(addressLine1, addressLine2, postcode);
+  let discountGbp = 0;
+  let noDiscountReason: "address_used" | "phone_used" | "not_uk_mobile" | null = null;
+  if (isFirstOrderOfferActive()) {
+    if (await addressHasOrdered(contactAddressKey)) noDiscountReason = "address_used";
+    else if (await phoneHasOrdered(contactPhoneKey)) noDiscountReason = "phone_used";
+    else if (!isUkMobileKey(contactPhoneKey)) noDiscountReason = "not_uk_mobile";
+  }
+  if (isFirstOrderOfferActive() && noDiscountReason === null) {
+    discountGbp = firstOrderDiscountGbp(fullPriceGbp);
+  }
+  const totalPriceGbp = fullPriceGbp - discountGbp;
+
+  // The order page shows a price before we know whether the discount
+  // applies. If it showed something else, stop and tell the customer the
+  // real total rather than charging an amount they didn't see.
+  if (typeof expectedTotalGbp === "number" && expectedTotalGbp !== totalPriceGbp) {
+    let error = `Your total is £${(totalPriceGbp / 100).toFixed(2)}. Press pay again to continue.`;
+    const total = `£${(totalPriceGbp / 100).toFixed(2)}`;
+    if (noDiscountReason === "address_used") {
+      error = `The first-order discount is one per household, and this address has already used it, so your total is ${total}. Press pay again to continue.`;
+    } else if (noDiscountReason === "phone_used") {
+      error = `This mobile number has already used the first-order discount, so your total is ${total}. Press pay again to continue.`;
+    } else if (noDiscountReason === "not_uk_mobile") {
+      error = `The first-order discount needs a valid UK mobile number, so your total is ${total}. Check the number, or press pay again to continue at this price.`;
+    }
+    return NextResponse.json(
+      { error, totalGbp: totalPriceGbp, discountGbp, noDiscountReason },
+      { status: 409 },
+    );
+  }
 
   const uniqueDishIds = Array.from(new Set(items.map((i) => i.dishId)));
   const activeDishes = await prisma.dish.findMany({
@@ -221,8 +268,11 @@ export async function POST(req: NextRequest) {
         planId: plan.id,
         planLabelSnapshot: plan.label,
         planPriceGbpSnapshot: totalPriceGbp,
+        discountGbp,
         contactName,
         contactPhone,
+        contactPhoneKey,
+        contactAddressKey,
         contactEmail,
         addressLine1,
         addressLine2,
@@ -268,7 +318,11 @@ export async function POST(req: NextRequest) {
     )
     .join(", ");
 
-  const baseProductName = `${plan.label} — ${itemsSummary}`;
+  const discountLabel =
+    discountGbp > 0
+      ? ` (${FIRST_ORDER_DISCOUNT_PERCENT}% first-order discount, −£${(discountGbp / 100).toFixed(2)})`
+      : "";
+  const baseProductName = `${plan.label}${discountLabel} — ${itemsSummary}`;
   let productName = notes ? `${baseProductName} | Notes: ${notes}` : baseProductName;
   if (productName.length > MAX_STRIPE_PRODUCT_NAME_LENGTH) {
     const prefix = `${baseProductName} | Notes: `;
@@ -322,8 +376,11 @@ export async function POST(req: NextRequest) {
       planId: plan.id,
       planLabelSnapshot: plan.label,
       planPriceGbpSnapshot: totalPriceGbp,
+      discountGbp,
       contactName,
       contactPhone,
+      contactPhoneKey,
+      contactAddressKey,
       contactEmail,
       addressLine1,
       addressLine2,
