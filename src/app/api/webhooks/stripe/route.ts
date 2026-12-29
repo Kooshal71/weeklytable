@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
 import { stripe } from "@/lib/stripe";
-import { sendOrderConfirmationEmail } from "@/lib/mail";
+import { sendNewOrderAlert, sendOrderConfirmationEmail } from "@/lib/mail";
+import { siteUrl } from "@/lib/siteUrl";
 
 // The only place an Order's status ever becomes "paid". Never trust the
 // success_url redirect for this — a signed, Stripe-verified webhook event
@@ -58,7 +59,10 @@ export async function POST(req: NextRequest) {
       include: { items: true },
     });
 
-    await sendOrderConfirmationEmail(paidOrder);
+    await Promise.all([
+      sendOrderConfirmationEmail(paidOrder),
+      sendNewOrderAlert(paidOrder, `${siteUrl(req)}/admin/orders/${paidOrder.id}`),
+    ]);
   }
 
   return NextResponse.json({ received: true });

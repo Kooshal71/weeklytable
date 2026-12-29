@@ -24,5 +24,6 @@ Admin > Orders shows each order and its per-meal delivery date and time. Cash or
 - **Site stuck on the maintenance page:** check Admin > Settings, and check `MAINTENANCE_MODE` is not set to `true` in Netlify.
 - **Card payment taken but order still pending:** the Stripe webhook is failing. Check the endpoint URL and `STRIPE_WEBHOOK_SECRET` and look at the delivery attempts in the Stripe dashboard.
 - **No confirmation emails:** one of the four `MS365_*` variables is missing, or the client secret has expired.
+- **No new-order emails at a personal address:** check `ORDER_ALERT_EMAILS` in Netlify, redeploy after changing it, and look in the junk folder.
 - **Deploy skipped "account credit usage exceeded":** Netlify credits are used up. Wait for the cycle to reset or upgrade the plan.
 - **Prisma types look wrong after pulling:** `npx prisma generate`.

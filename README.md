@@ -43,6 +43,7 @@ Documented in `.env.example`. Summary:
 | `MAINTENANCE_BYPASS_SECRET` | Lets you preview the site during maintenance via `/?preview=<secret>` |
 | `MAINTENANCE_MODE` | Leave empty. If `true` it forces maintenance on and overrides the admin switch |
 | `MS365_TENANT_ID`, `MS365_CLIENT_ID`, `MS365_CLIENT_SECRET`, `MS365_SENDER_EMAIL` | Confirmation emails. If any is missing, emails are skipped without error |
+| `ORDER_ALERT_EMAILS` | Optional. Extra addresses (comma-separated) that get the "New order" email. `MS365_SENDER_EMAIL` always gets it |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_ROLE` | Only for `prisma/create-admin.ts`, passed on the command line |
 
 There is no site-URL variable. Stripe return URLs use the origin of the incoming request, so the app works on any domain.
