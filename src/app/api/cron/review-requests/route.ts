@@ -10,6 +10,7 @@ import {
   newReviewToken,
   normaliseEmail,
 } from "@/lib/reviews";
+import { siteUrl } from "@/lib/siteUrl";
 
 export const dynamic = "force-dynamic";
 
@@ -21,10 +22,6 @@ function authorised(req: NextRequest): boolean {
   const a = Buffer.from(given);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
-}
-
-function siteUrl(req: NextRequest): string {
-  return (process.env.SITE_URL ?? process.env.URL ?? req.nextUrl.origin).replace(/\/$/, "");
 }
 
 // Called every 15 minutes by netlify/functions/review-requests.mts.

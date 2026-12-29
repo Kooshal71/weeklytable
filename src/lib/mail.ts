@@ -112,6 +112,7 @@ async function sendGraphMail(
   to: string,
   subject: string,
   html: string,
+  options: { replyTo?: string; importance?: "high" } = {},
 ): Promise<boolean> {
   const creds = graphCredentials();
   if (!creds) {
@@ -134,6 +135,8 @@ async function sendGraphMail(
             subject,
             body: { contentType: "HTML", content: html },
             toRecipients: [{ emailAddress: { address: to } }],
+            ...(options.replyTo && { replyTo: [{ emailAddress: { address: options.replyTo } }] }),
+            ...(options.importance && { importance: options.importance }),
           },
           saveToSentItems: true,
         }),
@@ -166,6 +169,74 @@ export async function sendOrderConfirmationEmail(order: OrderForEmail): Promise<
     order.contactEmail,
     "Your Weekly Table order is confirmed",
     buildEmailHtml(order),
+  );
+}
+
+/** Who hears about new orders: the sending mailbox itself, plus any
+ * addresses in ORDER_ALERT_EMAILS (comma-separated). */
+function orderAlertRecipients(): string[] {
+  const all = [process.env.MS365_SENDER_EMAIL, ...(process.env.ORDER_ALERT_EMAILS ?? "").split(",")];
+  return [...new Set(all.map((e) => (e ?? "").trim().toLowerCase()).filter(Boolean))];
+}
+
+type OrderForAlert = OrderForEmail & { contactPhone: string };
+
+function buildOrderAlertHtml(order: OrderForAlert, adminUrl: string): string {
+  const meals = [...order.items]
+    .sort(
+      (a, b) =>
+        a.deliveryDate.getTime() - b.deliveryDate.getTime() ||
+        (a.deliveryTime ?? "").localeCompare(b.deliveryTime ?? ""),
+    )
+    .map((item) => {
+      const time = item.deliveryTime ? `, ${formatTime12h(item.deliveryTime)}` : "";
+      return `<li style="margin-bottom:6px;"><strong>${formatAlertDate(item.deliveryDate)}${time}</strong> — ${escapeHtml(item.dishNameSnapshot)}</li>`;
+    })
+    .join("");
+  const total = `£${(order.planPriceGbpSnapshot / 100).toFixed(2)}`;
+  const payment = order.paymentMethod === "cash" ? `${total} cash to collect` : `${total} paid by card`;
+  const discount =
+    order.discountGbp > 0 ? ` (after £${(order.discountGbp / 100).toFixed(2)} first-order discount)` : "";
+  const tel = order.contactPhone.replace(/[^\d+]/g, "");
+  return `
+<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#2B2421;">
+  <h1 style="font-size:20px;margin:0 0 12px;">New order from ${escapeHtml(order.contactName)}</h1>
+  <p style="margin:0 0 12px;"><strong>${payment}</strong>${discount}<br>${escapeHtml(order.planLabelSnapshot)}</p>
+  <ul style="padding-left:20px;margin:0 0 12px;">${meals}</ul>
+  <p style="margin:0 0 12px;"><strong>Deliver to:</strong> ${escapeHtml(formatDeliveryAddress(order))}</p>
+  <p style="margin:0 0 12px;"><strong>Phone:</strong> <a href="tel:${tel}">${escapeHtml(order.contactPhone)}</a><br>
+  <strong>Email:</strong> ${escapeHtml(order.contactEmail)}</p>
+  ${order.notes ? `<p style="margin:0 0 12px;"><strong>Notes:</strong> ${escapeHtml(order.notes)}</p>` : ""}
+  <p style="margin:20px 0 0;"><a href="${escapeHtml(adminUrl)}" style="display:inline-block;background:#93391A;color:#FFFFFF;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:999px;">Open in Admin</a></p>
+</div>`.trim();
+}
+
+function formatAlertDate(date: Date): string {
+  return date.toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+}
+
+/** Tells the owner a new order is in. Replying goes to the customer.
+ * Never throws, so it can't affect the order or the customer's email. */
+export async function sendNewOrderAlert(order: OrderForAlert, adminUrl: string): Promise<void> {
+  const recipients = orderAlertRecipients();
+  if (recipients.length === 0) return;
+  const total = `£${(order.planPriceGbpSnapshot / 100).toFixed(2)}`;
+  const meals = `${order.items.length} meal${order.items.length === 1 ? "" : "s"}`;
+  const subject = `New order: ${order.contactName}, ${meals}, ${total} ${order.paymentMethod === "cash" ? "cash" : "card"}`;
+  const html = buildOrderAlertHtml(order, adminUrl);
+  // One message each, so a mistyped address can't stop the others.
+  await Promise.all(
+    recipients.map((to) =>
+      sendGraphMail("sendNewOrderAlert", to, subject, html, {
+        replyTo: order.contactEmail,
+        importance: "high",
+      }),
+    ),
   );
 }
 

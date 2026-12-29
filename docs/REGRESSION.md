@@ -224,6 +224,7 @@ Do these on the live site or a deploy preview before a release.
 |---|---|---|
 | MAN-01 | Card payment end to end with Stripe test card 4242 4242 4242 4242 (test mode), and Cancel on Stripe's page brings you back with your order | Needs a Stripe test key |
 | MAN-02 | Order confirmation email arrives and looks right on a phone | Emails only send from the live site |
+| MAN-08 | "New order" email reaches the business mailbox and every `ORDER_ALERT_EMAILS` address, for a cash and a card order; "Open in Admin" opens the order | Emails only send from the live site |
 | MAN-03 | Review email arrives about 30 minutes after the delivery window; its button opens the review page; "Stop these emails" works | Runs on Netlify's schedule, live site only |
 | MAN-04 | On a real iPhone and Android: day, category and time open the phone's picker; the keyboard doesn't cover the Pay button | Real-device feel |
 | MAN-05 | Dish photo upload in Admin from a phone camera | Needs a real photo |

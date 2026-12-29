@@ -41,11 +41,13 @@ Five services. Each section says what it does, how it is wired in the code, how 
 
 **If wrong:** customers pay but orders stay `pending_payment`. Check the delivery attempts under the webhook in the Stripe dashboard, then the signing secret.
 
-## Microsoft 365 (confirmation emails)
+## Microsoft 365 (confirmation emails and new-order alerts)
 
-**Does:** emails the customer an order confirmation, sent from `info@weeklytable.co.uk`, using the Microsoft Graph `sendMail` API. It uses an app (client-credentials) login rather than a person's password.
+**Does:** emails the customer an order confirmation, and emails you a "New order" alert, sent from `info@weeklytable.co.uk`, using the Microsoft Graph `sendMail` API. It uses an app (client-credentials) login rather than a person's password.
 
 **In the code:** `src/lib/mail.ts` gets a token from `login.microsoftonline.com/<tenant>/oauth2/v2.0/token` (cached until a minute before expiry), then POSTs to `graph.microsoft.com/v1.0/users/<sender>/sendMail`. Messages are saved to the sender's Sent Items. A missing variable skips the email with a warning, and a failed send is logged but never blocks the order.
+
+**New-order alerts:** sent when a cash order is placed, or when Stripe confirms a card payment (abandoned card checkouts send nothing). They always go to `MS365_SENDER_EMAIL`. To send them to other people too, set `ORDER_ALERT_EMAILS` in Netlify (comma-separated) and redeploy. Replying to an alert writes to the customer.
 
 **Set up from scratch (Azure portal, as a tenant admin):**
 1. Microsoft Entra ID > App registrations > New registration (single tenant). Note the **Application (client) ID** (`MS365_CLIENT_ID`) and **Directory (tenant) ID** (`MS365_TENANT_ID`).

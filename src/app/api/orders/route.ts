@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { stripe } from "@/lib/stripe";
 import { isDeliveryDateEligible, getWeekday } from "@/lib/cutoff";
 import { isDeliveryTimeValid } from "@/lib/deliveryTime";
-import { sendOrderConfirmationEmail } from "@/lib/mail";
+import { sendNewOrderAlert, sendOrderConfirmationEmail } from "@/lib/mail";
+import { siteUrl } from "@/lib/siteUrl";
 import { UK_POSTCODE_RE, isDeliverablePostcode, outsideDeliveryAreaMessage } from "@/lib/address";
 import {
   FIRST_ORDER_DISCOUNT_PERCENT,
@@ -293,7 +294,10 @@ export async function POST(req: NextRequest) {
       include: { items: true },
     });
 
-    await sendOrderConfirmationEmail(order);
+    await Promise.all([
+      sendOrderConfirmationEmail(order),
+      sendNewOrderAlert(order, `${siteUrl(req)}/admin/orders/${order.id}`),
+    ]);
 
     return NextResponse.json({ orderId: order.id });
   }
